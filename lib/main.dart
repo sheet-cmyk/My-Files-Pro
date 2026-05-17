@@ -4,7 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'screens/home_screen.dart';
-import 'screens/folders_screen.dart';
+import 'screens/files_manager_screen.dart';
 import 'screens/camera_screen.dart';
 import 'screens/lock_screen.dart';
 import 'services/storage_service.dart';
@@ -98,7 +98,7 @@ class _MainNavigationScreenState extends State<MainNavigationScreen>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _screens = [HomeScreen(), FoldersScreen(), _FavoritesPlaceholder()];
+    _screens = [HomeScreen(), FilesManagerScreen(), _FavoritesPlaceholder()];
     WidgetsBinding.instance.addPostFrameCallback((_) => _checkLock());
     LocaleService.notifier.addListener(_rebuild);
   }
