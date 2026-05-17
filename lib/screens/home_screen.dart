@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:android_intent_plus/android_intent.dart';
 import 'app_files_screen.dart';
@@ -9,6 +10,7 @@ import 'pdf_editor_screen.dart';
 import 'word_editor_screen.dart';
 import 'alarm_screen.dart';
 import '../services/alarm_service.dart';
+import '../widgets/animated_alarm_clock.dart';
 import 'settings_overlay.dart';
 import '../l10n/strings.dart';
 import '../services/cloud_service.dart';
@@ -48,7 +50,8 @@ class _HomeScreenState extends State<HomeScreen>
   bool _appFilesLoading = true;
 
   // Alarms
-  int _alarmCount = 0;
+  int _alarmCount  = 0;
+  int _clockStyle  = 0; // 0–4 saved in SharedPreferences
 
   // Installed apps status
   final Map<String, bool> _appInstalled = {};
@@ -112,10 +115,16 @@ class _HomeScreenState extends State<HomeScreen>
     await _loadCloudQuota();
     await _loadAppFilesCount();
     _refreshAlarmCount();
+    await _loadClockStyle();
   }
 
   void _refreshAlarmCount() =>
       setState(() => _alarmCount = AlarmService.count);
+
+  Future<void> _loadClockStyle() async {
+    final prefs = await SharedPreferences.getInstance();
+    if (mounted) setState(() => _clockStyle = prefs.getInt('alarm_clock_style') ?? 0);
+  }
 
   Future<void> _openAlarms() async {
     await AlarmScreen.open(context);
@@ -220,6 +229,7 @@ class _HomeScreenState extends State<HomeScreen>
     _settingsEntry = OverlayEntry(
       builder: (_) => SettingsOverlay(
         onClose: () { _settingsEntry?.remove(); _settingsEntry = null; },
+        onClockStyleChanged: (style) => setState(() => _clockStyle = style),
       ),
     );
     Overlay.of(context).insert(_settingsEntry!);
@@ -284,12 +294,12 @@ class _HomeScreenState extends State<HomeScreen>
         },
         // Alerts / Alarms
         {
-          'title'   : S.alertCard,
-          'subtitle': '$_alarmCount / ${AlarmService.maxAlarms}',
+          'title'   : 'أضف موعد ☝️',
+          'subtitle': '$_alarmCount منبه من أصل ${AlarmService.maxAlarms}',
           'percent' : (_alarmCount / AlarmService.maxAlarms).clamp(0.0, 1.0),
-          'iconType': 'alarm',
-          'barType' : 'none',
-          'onTap'   : _openAlarms,
+          'iconType'    : 'alarm',
+          'barType'     : 'alarm',
+          'onTap'       : _openAlarms,
         },
         // Photos & Docs (app files)
         {
@@ -437,27 +447,12 @@ class _HomeScreenState extends State<HomeScreen>
   }
 
   Widget _buildAlarmIcon(double progress) {
-    final color = progress >= 1.0
-        ? Colors.red
-        : progress >= 0.7
-            ? Colors.orange.shade700
-            : const Color(0xFFE8904A);
-    return Stack(alignment: Alignment.center, children: [
-      CustomPaint(
-        size: const Size(62, 62),
-        painter: AlarmArcPainter(progress: progress, color: color),
-      ),
-      Column(mainAxisSize: MainAxisSize.min, children: [
-        Icon(Icons.alarm_rounded, color: color, size: 26),
-        Text(
-          '${AlarmService.count}',
-          style: TextStyle(
-            fontSize: 11, fontWeight: FontWeight.w900,
-            color: color, height: 1.0,
-          ),
-        ),
-      ]),
-    ]);
+    return AnimatedAlarmClock(
+      style:    _clockStyle,
+      count:    _alarmCount,
+      maxCount: AlarmService.maxAlarms,
+      size:     88,
+    );
   }
 
   Widget _buildDriveIcon() => CustomPaint(
@@ -502,6 +497,24 @@ class _HomeScreenState extends State<HomeScreen>
         child: Icon(icon, color: Colors.white, size: size * 0.62),
       );
 
+  Widget _buildAlarmBar(double percent) {
+    final Color barColor;
+    if (percent <= 0.5) {
+      barColor = Color.lerp(Colors.green, Colors.blue, percent * 2)!;
+    } else {
+      barColor = Color.lerp(Colors.blue, Colors.red, (percent - 0.5) * 2)!;
+    }
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(4),
+      child: LinearProgressIndicator(
+        value: percent,
+        backgroundColor: Colors.white.withValues(alpha: 0.4),
+        color: barColor,
+        minHeight: 5,
+      ),
+    );
+  }
+
   Widget _buildEcgBar(Color color) => LayoutBuilder(
         builder: (_, constraints) {
           final width = constraints.maxWidth;
@@ -525,13 +538,15 @@ class _HomeScreenState extends State<HomeScreen>
     final iconType  = card['iconType'] as String;
     final barType   = card['barType']  as String;
     final ecgColor  = card['ecgColor'] as Color? ?? const Color(0xFF26A69A);
-    final VoidCallback? onTap = card['onTap'] as VoidCallback?;
+    final VoidCallback? onTap       = card['onTap']       as VoidCallback?;
+    final VoidCallback? onLongPress = card['onLongPress'] as VoidCallback?;
     final appKey    = card['appKey']   as String?;
     final isInstalled = appKey != null && (_appInstalled[appKey] ?? false);
 
     final isLinear  = barType == 'linear';
     final isEcg     = barType == 'ecg';
     final isLoading = barType == 'loading';
+    final isAlarm   = barType == 'alarm';
     final percentInt = (percent * 100).toInt();
 
     final linearColor = percent > 0.85
@@ -552,7 +567,8 @@ class _HomeScreenState extends State<HomeScreen>
     }
 
     return GestureDetector(
-      onTap: onTap,
+      onTap:       onTap,
+      onLongPress: onLongPress,
       child: Container(
         width: 132,
         decoration: BoxDecoration(
@@ -576,7 +592,8 @@ class _HomeScreenState extends State<HomeScreen>
               // Icon circle with installed badge
               Stack(clipBehavior: Clip.none, children: [
                 Container(
-                  width: 62, height: 62,
+                  width: iconType == 'alarm' ? 104 : 62,
+                  height: iconType == 'alarm' ? 104 : 62,
                   decoration: BoxDecoration(
                       color: Colors.white.withValues(alpha: 0.5),
                       shape: BoxShape.circle),
@@ -606,31 +623,34 @@ class _HomeScreenState extends State<HomeScreen>
               ]),
               const SizedBox(height: 6),
 
-              // Percentage / count badge
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
-                decoration: BoxDecoration(
-                  color: isLinear && percent > 0.85
-                      ? Colors.red.withValues(alpha: 0.8)
-                      : Colors.white.withValues(alpha: 0.7),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Text(
-                  isLoading
-                      ? '...'
-                      : isLinear
-                          ? '$percentInt%'
-                          : iconType == 'files'
-                              ? '$_appFileCount'
-                              : iconType == 'mega'
-                                  ? 'MEGA'
-                                  : '$percentInt%',
-                  style: GoogleFonts.cairo(
-                      fontSize: 13, fontWeight: FontWeight.w800,
-                      color: isLinear && percent > 0.85
-                          ? Colors.white : Colors.black87),
-                ),
-              ),
+              // Percentage / count badge (hidden for alarm)
+              if (iconType != 'alarm')
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+                  decoration: BoxDecoration(
+                    color: (isLinear && percent > 0.85)
+                        ? Colors.red.withValues(alpha: 0.8)
+                        : Colors.white.withValues(alpha: 0.7),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Text(
+                    isLoading
+                        ? '...'
+                        : isLinear
+                            ? '$percentInt%'
+                            : iconType == 'files'
+                                ? '$_appFileCount'
+                                : iconType == 'mega'
+                                    ? 'MEGA'
+                                    : '$percentInt%',
+                    style: GoogleFonts.cairo(
+                        fontSize: 13, fontWeight: FontWeight.w800,
+                        color: (isLinear && percent > 0.85)
+                            ? Colors.white : Colors.black87),
+                  ),
+                )
+              else
+                const SizedBox.shrink(),
               const SizedBox(height: 4),
 
               // Bar area
@@ -647,6 +667,9 @@ class _HomeScreenState extends State<HomeScreen>
               ] else if (isEcg) ...[
                 _buildEcgBar(ecgColor),
                 const SizedBox(height: 2),
+              ] else if (isAlarm) ...[
+                _buildAlarmBar(percent),
+                const SizedBox(height: 2),
               ] else
                 const SizedBox(height: 7),
 
@@ -661,7 +684,12 @@ class _HomeScreenState extends State<HomeScreen>
 
               // Subtitle
               Text(card['subtitle'] as String,
-                  style: GoogleFonts.cairo(fontSize: 9.5, color: Colors.black54),
+                  style: iconType == 'alarm'
+                      ? GoogleFonts.cairo(
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w800,
+                          color: Colors.black87)
+                      : GoogleFonts.cairo(fontSize: 9.5, color: Colors.black54),
                   textAlign: TextAlign.center,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis),

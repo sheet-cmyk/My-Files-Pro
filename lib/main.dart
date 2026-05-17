@@ -9,7 +9,6 @@ import 'screens/home_screen.dart';
 import 'screens/folders_screen.dart';
 import 'screens/camera_screen.dart';
 import 'screens/lock_screen.dart';
-import 'screens/alarm_ring_screen.dart';
 import 'services/storage_service.dart';
 import 'services/locale_service.dart';
 import 'services/biometric_service.dart';
@@ -25,18 +24,6 @@ void main() async {
   await BiometricService.init();
   await StorageService.initFolders();
   await AlarmService.init();
-  AlarmService.onAlarmTapped = (alarm) {
-    // Defer until the navigator is ready (first frame may not be done yet).
-    void _go() => appNavigatorKey.currentState?.push(MaterialPageRoute(
-          fullscreenDialog: true,
-          builder: (_) => AlarmRingScreen(alarm: alarm),
-        ));
-    if (appNavigatorKey.currentState != null) {
-      _go();
-    } else {
-      WidgetsBinding.instance.addPostFrameCallback((_) => _go());
-    }
-  };
   SystemChrome.setSystemUIOverlayStyle(
     const SystemUiOverlayStyle(
       statusBarColor: Colors.transparent,
@@ -124,10 +111,7 @@ class _MainNavigationScreenState extends State<MainNavigationScreen>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _screens = [HomeScreen(), FoldersScreen()];
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      _checkLock();
-      AlarmService.checkLaunchNotification();
-    });
+    WidgetsBinding.instance.addPostFrameCallback((_) => _checkLock());
     LocaleService.notifier.addListener(_rebuild);
   }
 

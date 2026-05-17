@@ -1,15 +1,18 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../services/locale_service.dart';
 import '../services/biometric_service.dart';
 import '../l10n/strings.dart';
+import '../widgets/animated_alarm_clock.dart';
 
 // ─── Public entry point ───────────────────────────────────────────────────────
 
 class SettingsOverlay extends StatefulWidget {
   final VoidCallback onClose;
-  const SettingsOverlay({super.key, required this.onClose});
+  final ValueChanged<int>? onClockStyleChanged;
+  const SettingsOverlay({super.key, required this.onClose, this.onClockStyleChanged});
 
   @override
   State<SettingsOverlay> createState() => _SettingsOverlayState();
@@ -23,10 +26,12 @@ class _SettingsOverlayState extends State<SettingsOverlay>
   late final Animation<double> _contentFade;
 
   bool _lockBusy = false;
+  int  _clockStyle = 0;
 
   @override
   void initState() {
     super.initState();
+    _loadClockStyle();
 
     _ctrl = AnimationController(
       vsync: this,
@@ -105,6 +110,95 @@ class _SettingsOverlayState extends State<SettingsOverlay>
     ));
   }
 
+  Future<void> _loadClockStyle() async {
+    final prefs = await SharedPreferences.getInstance();
+    if (mounted) setState(() => _clockStyle = prefs.getInt('alarm_clock_style') ?? 0);
+  }
+
+  Future<void> _selectClockStyle(int style) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setInt('alarm_clock_style', style);
+    if (mounted) setState(() => _clockStyle = style);
+    widget.onClockStyleChanged?.call(style);
+  }
+
+  Widget _buildAlarmStyleRow() {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.07),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.13), width: 1),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // Header row with pointing fingers on both sides
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              const Text('👈', style: TextStyle(fontSize: 15)),
+              const SizedBox(width: 8),
+              Text(
+                S.isAr ? 'اختار أيقونة المنبه' : 'Pick Alarm Icon',
+                style: GoogleFonts.cairo(
+                  color: Colors.white,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(width: 8),
+              const Text('👉', style: TextStyle(fontSize: 15)),
+            ],
+          ),
+          const SizedBox(height: 12),
+          // Instant-select icon strip
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+            children: List.generate(kAlarmClockImages.length, (i) {
+              final selected = _clockStyle == i;
+              return GestureDetector(
+                onTap: () => _selectClockStyle(i),
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 200),
+                  width: 48, height: 48,
+                  padding: const EdgeInsets.all(5),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(
+                      color: selected
+                          ? const Color(0xFFE8904A)
+                          : Colors.white.withValues(alpha: 0.2),
+                      width: selected ? 2.5 : 1.5,
+                    ),
+                    color: selected
+                        ? const Color(0xFFE8904A).withValues(alpha: 0.18)
+                        : Colors.white.withValues(alpha: 0.05),
+                    boxShadow: selected
+                        ? [BoxShadow(
+                            color: const Color(0xFFE8904A).withValues(alpha: 0.35),
+                            blurRadius: 8, spreadRadius: 1,
+                          )]
+                        : null,
+                  ),
+                  child: Image.asset(
+                    kAlarmClockImages[i],
+                    fit: BoxFit.contain,
+                    errorBuilder: (_, __, ___) => Icon(
+                      Icons.alarm_rounded,
+                      color: selected ? const Color(0xFFE8904A) : Colors.white54,
+                      size: 22,
+                    ),
+                  ),
+                ),
+              );
+            }),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Directionality(
@@ -151,6 +245,8 @@ class _SettingsOverlayState extends State<SettingsOverlay>
                           _buildLanguageRow(),
                           const SizedBox(height: 12),
                           _buildLockRow(),
+                          const SizedBox(height: 12),
+                          _buildAlarmStyleRow(),
                           const SizedBox(height: 12),
                           _buildAboutRow(),
                           const SizedBox(height: 12),
