@@ -1,0 +1,91 @@
+package com.MyProMaxFiles
+
+import android.database.Cursor
+import android.os.Environment
+import android.os.StatFs
+import android.provider.MediaStore
+import io.flutter.embedding.android.FlutterFragmentActivity
+import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.MethodChannel
+
+class MainActivity : FlutterFragmentActivity() {
+    private val CHANNEL = "com.example.file_manager_app/storage"
+
+    override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
+        super.configureFlutterEngine(flutterEngine)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CHANNEL)
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "getStorageInfo" -> {
+                        try {
+                            val extPath = Environment.getExternalStorageDirectory()
+                            val extStat = StatFs(extPath.path)
+                            val extBlock = extStat.blockSizeLong
+                            val extTotal = extStat.blockCountLong * extBlock
+                            val extFree = extStat.availableBlocksLong * extBlock
+
+                            result.success(mapOf(
+                                "totalBytes" to extTotal.toDouble(),
+                                "freeBytes" to extFree.toDouble(),
+                                "usedBytes" to (extTotal - extFree).toDouble()
+                            ))
+                        } catch (e: Exception) {
+                            result.error("STORAGE_ERROR", e.message, null)
+                        }
+                    }
+                    "getMediaCounts" -> {
+                        try {
+                            val imageCount = countImages()
+                            val docCount = countDocuments()
+                            result.success(mapOf(
+                                "imageCount" to imageCount,
+                                "docCount" to docCount
+                            ))
+                        } catch (e: Exception) {
+                            result.error("MEDIA_ERROR", e.message, null)
+                        }
+                    }
+                    else -> result.notImplemented()
+                }
+            }
+    }
+
+    private fun countImages(): Int {
+        val uri = MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+        val cursor: Cursor? = contentResolver.query(
+            uri,
+            arrayOf(MediaStore.Images.Media._ID),
+            null, null, null
+        )
+        val count = cursor?.count ?: 0
+        cursor?.close()
+        return count
+    }
+
+    private fun countDocuments(): Int {
+        val uri = MediaStore.Files.getContentUri("external")
+        val mimeTypes = arrayOf(
+            "application/pdf",
+            "application/msword",
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            "application/vnd.ms-excel",
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            "application/vnd.ms-powerpoint",
+            "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+            "text/plain"
+        )
+        val placeholders = mimeTypes.joinToString(" OR ") {
+            "${MediaStore.Files.FileColumns.MIME_TYPE} = ?"
+        }
+        val cursor: Cursor? = contentResolver.query(
+            uri,
+            arrayOf(MediaStore.Files.FileColumns._ID),
+            placeholders,
+            mimeTypes,
+            null
+        )
+        val count = cursor?.count ?: 0
+        cursor?.close()
+        return count
+    }
+}

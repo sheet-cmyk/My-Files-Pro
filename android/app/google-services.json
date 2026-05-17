@@ -1,0 +1,47 @@
+{
+  "project_info": {
+    "project_number": "698972984973",
+    "project_id": "my-pro-max-files",
+    "storage_bucket": "my-pro-max-files.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:698972984973:android:cfc850e7da82ffb0c174c4",
+        "android_client_info": {
+          "package_name": "com.MyProMaxFiles"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "698972984973-t3nsgvaeckjs412fi14s9m9hied6gi1q.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.MyProMaxFiles",
+            "certificate_hash": "7169f6d4cd127d2fd495e8742aa1ef25ad79581c"
+          }
+        },
+        {
+          "client_id": "698972984973-rsbhi2j3a43hcbb059n4tnhs60nsv7s5.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAUQ0uOQViiW5JGEjkrB6OYv-IKpXVCTmE"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "698972984973-rsbhi2j3a43hcbb059n4tnhs60nsv7s5.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
