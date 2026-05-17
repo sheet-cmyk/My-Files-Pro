@@ -120,6 +120,16 @@ class S {
   static String get signOut           => isAr ? 'تسجيل الخروج'                 : 'Sign Out';
   static String get deleteConfirm     => isAr ? 'هل تريد حذف هذا الملف؟'       : 'Delete this file?';
   static String get cloudError        => isAr ? 'خطأ في السحابة'               : 'Cloud error';
+  static String get shareLink         => isAr ? 'مشاركة الرابط'                : 'Share Link';
+  static String get renameFolder      => isAr ? 'إعادة تسمية'                  : 'Rename';
+  static String get createFolder      => isAr ? 'مجلد جديد'                    : 'New Folder';
+  static String get sortNameAsc       => isAr ? 'الاسم: أ ← ي'                 : 'Name: A → Z';
+  static String get sortNameDesc      => isAr ? 'الاسم: ي ← أ'                 : 'Name: Z → A';
+  static String get folderOptions     => isAr ? 'خيارات المجلد'                : 'Folder Options';
+  static String get fileOptions       => isAr ? 'خيارات الملف'                 : 'File Options';
+  static String get openCloudFile     => isAr ? 'فتح'                          : 'Open';
+  static String get moveToFolder      => isAr ? 'نقل إلى مجلد'                 : 'Move to Folder';
+  static String get rootFolder        => isAr ? 'الجذر'                        : 'Root';
 
   // ── Legal ─────────────────────────────────────────────────────────────────────
   static String get privacyPolicy     => isAr ? 'سياسة الخصوصية'              : 'Privacy Policy';
