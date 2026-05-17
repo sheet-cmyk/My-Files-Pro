@@ -50,6 +50,7 @@ class _AlarmScreenState extends State<AlarmScreen> {
         imagePath:    result.imagePath,
         reminderMins: result.reminderMins,
         ringtonePath: result.ringtonePath,
+        vibrate:      result.vibrate,
       );
     } else {
       await AlarmService.update(result);
@@ -304,6 +305,7 @@ class _AlarmEditorState extends State<_AlarmEditor> {
   late int    _reminderMins;
   String?     _imagePath;
   late String _ringtonePath;
+  late bool   _vibrate;
 
   final AudioPlayer _player = AudioPlayer();
   String? _playingTone;
@@ -327,6 +329,7 @@ class _AlarmEditorState extends State<_AlarmEditor> {
     _reminderMins = e?.reminderMins ?? 0;
     _imagePath    = e?.imagePath;
     _ringtonePath = e?.ringtonePath ?? 'default';
+    _vibrate      = e?.vibrate      ?? true;
   }
 
   @override
@@ -401,13 +404,8 @@ class _AlarmEditorState extends State<_AlarmEditor> {
           ),
           ListTile(
             leading: const Icon(Icons.camera_alt_rounded, color: Color(0xFFE8904A)),
-            title: Text('التقط صورة', style: GoogleFonts.cairo()),
+            title: Text('التقاط صورة', style: GoogleFonts.cairo()),
             onTap: () => Navigator.pop(context, 'camera'),
-          ),
-          ListTile(
-            leading: const Icon(Icons.folder_open_rounded, color: Color(0xFFE8904A)),
-            title: Text('من ملفات الجهاز', style: GoogleFonts.cairo()),
-            onTap: () => Navigator.pop(context, 'files'),
           ),
           ListTile(
             leading: const Icon(Icons.apps_rounded, color: Color(0xFFE8904A)),
@@ -427,41 +425,15 @@ class _AlarmEditorState extends State<_AlarmEditor> {
       case 'camera':
         final img = await ImagePicker().pickImage(source: ImageSource.camera, imageQuality: 80);
         if (img != null && mounted) setState(() => _imagePath = img.path);
-      case 'files':
-        final result = await FilePicker.platform.pickFiles(type: FileType.image);
-        if (result?.files.single.path != null && mounted) {
-          setState(() => _imagePath = result!.files.single.path);
-        }
       case 'app':
-        await _pickFromAppFiles();
+        final picked = await showModalBottomSheet<String>(
+          context: context,
+          isScrollControlled: true,
+          backgroundColor: Colors.transparent,
+          builder: (_) => const _AppCategoryImagePicker(),
+        );
+        if (picked != null && mounted) setState(() => _imagePath = picked);
     }
-  }
-
-  Future<void> _pickFromAppFiles() async {
-    final allFiles = await AppFilesService.getAllFiles();
-    const imgExts = {'.jpg', '.jpeg', '.png', '.webp', '.bmp', '.gif', '.heic'};
-    final images = allFiles
-        .where((f) => imgExts.contains('.${f.path.split('.').last.toLowerCase()}'))
-        .toList();
-
-    if (!mounted) return;
-    if (images.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('لا توجد صور داخل التطبيق', style: GoogleFonts.cairo()),
-          backgroundColor: Colors.orange,
-        ),
-      );
-      return;
-    }
-
-    final picked = await showModalBottomSheet<String>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (_) => _AppImagePicker(images: images),
-    );
-    if (picked != null && mounted) setState(() => _imagePath = picked);
   }
 
   void _save() {
@@ -482,6 +454,7 @@ class _AlarmEditorState extends State<_AlarmEditor> {
       imagePath:    _imagePath,
       reminderMins: _reminderMins,
       ringtonePath: _ringtonePath,
+      vibrate:      _vibrate,
       isActive:     widget.existing?.isActive ?? true,
     );
     Navigator.pop(context, result);
@@ -657,7 +630,25 @@ class _AlarmEditorState extends State<_AlarmEditor> {
                   ),
                 ]),
               ),
-            const SizedBox(height: 14),
+            const SizedBox(height: 10),
+
+            // Vibration toggle
+            Row(children: [
+              const Icon(Icons.vibration_rounded,
+                  color: Color(0xFFE8904A), size: 20),
+              const SizedBox(width: 8),
+              Text('الاهتزاز',
+                  style: GoogleFonts.cairo(
+                      fontWeight: FontWeight.w700, fontSize: 14)),
+              const Spacer(),
+              Switch.adaptive(
+                value: _vibrate,
+                activeThumbColor: const Color(0xFFE8904A),
+                activeTrackColor: const Color(0xFFE8904A).withValues(alpha: 0.4),
+                onChanged: (v) => setState(() => _vibrate = v),
+              ),
+            ]),
+            const SizedBox(height: 6),
 
             // Image
             Text('صورة مرتبطة', style: GoogleFonts.cairo(fontWeight: FontWeight.w700, fontSize: 14)),
@@ -728,16 +719,43 @@ class _AlarmEditorState extends State<_AlarmEditor> {
   }
 }
 
-// ── App Image Picker (browse images stored in app categories) ─────────────────
+// ── App Category Image Picker ─────────────────────────────────────────────────
 
-class _AppImagePicker extends StatelessWidget {
-  final List<File> images;
-  const _AppImagePicker({required this.images});
+class _AppCategoryImagePicker extends StatefulWidget {
+  const _AppCategoryImagePicker();
+
+  @override
+  State<_AppCategoryImagePicker> createState() =>
+      _AppCategoryImagePickerState();
+}
+
+class _AppCategoryImagePickerState extends State<_AppCategoryImagePicker> {
+  String? _selectedKey;
+  List<File> _images = [];
+  bool _loading = false;
+
+  static const _imgExts = {
+    '.jpg', '.jpeg', '.png', '.webp', '.bmp', '.gif', '.heic'
+  };
+
+  Future<void> _openCategory(String key) async {
+    setState(() { _selectedKey = key; _loading = true; });
+    final dir = await AppFilesService.getCategoryDir(key);
+    final imgs = dir
+        .listSync()
+        .whereType<File>()
+        .where((f) =>
+            _imgExts.contains('.${f.path.split('.').last.toLowerCase()}'))
+        .toList()
+      ..sort((a, b) =>
+          b.statSync().modified.compareTo(a.statSync().modified));
+    setState(() { _images = imgs; _loading = false; });
+  }
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      height: MediaQuery.of(context).size.height * 0.68,
+      height: MediaQuery.of(context).size.height * 0.72,
       decoration: const BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
@@ -747,43 +765,128 @@ class _AppImagePicker extends StatelessWidget {
         Container(
           width: 40, height: 4,
           decoration: BoxDecoration(
-            color: Colors.grey.shade300,
-            borderRadius: BorderRadius.circular(2),
-          ),
+              color: Colors.grey.shade300,
+              borderRadius: BorderRadius.circular(2)),
         ),
-        const SizedBox(height: 12),
-        Text('صور التطبيق',
-            style: GoogleFonts.cairo(fontSize: 18, fontWeight: FontWeight.w800)),
-        const SizedBox(height: 4),
-        Text('${images.length} صورة',
-            style: GoogleFonts.cairo(fontSize: 12, color: Colors.black45)),
-        const SizedBox(height: 12),
-        Expanded(
-          child: GridView.builder(
-            padding: const EdgeInsets.fromLTRB(12, 0, 12, 24),
-            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-              crossAxisCount: 3,
-              crossAxisSpacing: 6,
-              mainAxisSpacing: 6,
+        const SizedBox(height: 10),
+
+        // Header row
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 8),
+          child: Row(children: [
+            if (_selectedKey != null)
+              IconButton(
+                onPressed: () => setState(() {
+                  _selectedKey = null;
+                  _images = [];
+                }),
+                icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 18),
+                color: const Color(0xFFE8904A),
+              )
+            else
+              const SizedBox(width: 48),
+            Expanded(
+              child: Text(
+                _selectedKey == null
+                    ? 'ملفات التطبيق'
+                    : kCategories[_selectedKey]!.nameAr,
+                style: GoogleFonts.cairo(
+                    fontSize: 18, fontWeight: FontWeight.w800),
+                textAlign: TextAlign.center,
+              ),
             ),
-            itemCount: images.length,
-            itemBuilder: (ctx, i) {
-              final file = images[i];
-              return GestureDetector(
-                onTap: () => Navigator.pop(ctx, file.path),
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(10),
-                  child: Image.file(file, fit: BoxFit.cover,
-                      errorBuilder: (_, __, ___) => Container(
-                            color: Colors.grey.shade200,
-                            child: const Icon(Icons.broken_image_rounded,
-                                color: Colors.grey),
-                          )),
-                ),
-              );
-            },
-          ),
+            const SizedBox(width: 48),
+          ]),
         ),
+        const SizedBox(height: 8),
+
+        if (_loading)
+          const Expanded(
+              child: Center(child: CircularProgressIndicator(
+                  color: Color(0xFFE8904A))))
+
+        else if (_selectedKey == null)
+          // Category grid
+          Expanded(
+            child: GridView.builder(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: 2,
+                crossAxisSpacing: 12,
+                mainAxisSpacing: 12,
+                childAspectRatio: 1.5,
+              ),
+              itemCount: kCategories.length,
+              itemBuilder: (_, i) {
+                final key  = kCategories.keys.elementAt(i);
+                final meta = kCategories[key]!;
+                return GestureDetector(
+                  onTap: () => _openCategory(key),
+                  child: Container(
+                    decoration: BoxDecoration(
+                      color: meta.color.withValues(alpha: 0.1),
+                      borderRadius: BorderRadius.circular(18),
+                      border: Border.all(
+                          color: meta.color.withValues(alpha: 0.35)),
+                    ),
+                    child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(meta.icon, color: meta.color, size: 34),
+                          const SizedBox(height: 8),
+                          Text(meta.nameAr,
+                              style: GoogleFonts.cairo(
+                                  fontWeight: FontWeight.w700,
+                                  color: meta.color,
+                                  fontSize: 13)),
+                        ]),
+                  ),
+                );
+              },
+            ),
+          )
+
+        else if (_images.isEmpty)
+          Expanded(
+            child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(Icons.image_not_supported_rounded,
+                      size: 64, color: Colors.grey.shade300),
+                  const SizedBox(height: 12),
+                  Text('لا توجد صور في هذه الفئة',
+                      style: GoogleFonts.cairo(color: Colors.black45)),
+                ]),
+          )
+
+        else
+          // Image grid
+          Expanded(
+            child: GridView.builder(
+              padding: const EdgeInsets.fromLTRB(12, 0, 12, 24),
+              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: 3,
+                crossAxisSpacing: 6,
+                mainAxisSpacing: 6,
+              ),
+              itemCount: _images.length,
+              itemBuilder: (ctx, i) {
+                final file = _images[i];
+                return GestureDetector(
+                  onTap: () => Navigator.pop(ctx, file.path),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(10),
+                    child: Image.file(file, fit: BoxFit.cover,
+                        errorBuilder: (_, __, ___) => Container(
+                              color: Colors.grey.shade200,
+                              child: const Icon(Icons.broken_image_rounded,
+                                  color: Colors.grey),
+                            )),
+                  ),
+                );
+              },
+            ),
+          ),
       ]),
     );
   }

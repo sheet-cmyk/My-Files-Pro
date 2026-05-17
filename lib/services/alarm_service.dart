@@ -21,6 +21,7 @@ class AlarmModel {
   final String? imagePath;
   final int    reminderMins;
   final String ringtonePath; // see above
+  final bool   vibrate;
 
   const AlarmModel({
     required this.id,
@@ -31,6 +32,7 @@ class AlarmModel {
     this.imagePath,
     this.reminderMins = 0,
     this.ringtonePath = 'default',
+    this.vibrate     = true,
   });
 
   AlarmModel copyWith({
@@ -41,6 +43,7 @@ class AlarmModel {
     String? imagePath,
     int? reminderMins,
     String? ringtonePath,
+    bool? vibrate,
     bool clearImage = false,
   }) =>
       AlarmModel(
@@ -52,6 +55,7 @@ class AlarmModel {
         imagePath:    clearImage   ? null : (imagePath ?? this.imagePath),
         reminderMins: reminderMins ?? this.reminderMins,
         ringtonePath: ringtonePath ?? this.ringtonePath,
+        vibrate:      vibrate      ?? this.vibrate,
       );
 
   Map<String, dynamic> toJson() => {
@@ -63,6 +67,7 @@ class AlarmModel {
         'imagePath':    imagePath,
         'reminderMins': reminderMins,
         'ringtonePath': ringtonePath,
+        'vibrate':      vibrate,
       };
 
   factory AlarmModel.fromJson(Map<String, dynamic> j) => AlarmModel(
@@ -74,6 +79,7 @@ class AlarmModel {
         imagePath:    j['imagePath']    as String?,
         reminderMins: j['reminderMins'] as int? ?? 0,
         ringtonePath: j['ringtonePath'] as String? ?? 'default',
+        vibrate:      j['vibrate']      as bool? ?? true,
       );
 
   String get ringtoneLabel {
@@ -148,6 +154,10 @@ class AlarmService {
     if (id == null) return;
     final idx = _cache.indexWhere((a) => a.id == id);
     if (idx == -1) return;
+    // Cancel the system notification sound immediately so AlarmRingScreen
+    // is the sole audio source.
+    _fln.cancel(id);
+    _fln.cancel(200000 + id); // snooze notification if any
     onAlarmTapped?.call(_cache[idx]);
   }
 
@@ -179,6 +189,7 @@ class AlarmService {
     String? imagePath,
     int reminderMins = 0,
     String ringtonePath = 'default',
+    bool vibrate = true,
   }) async {
     final id = DateTime.now().millisecondsSinceEpoch % 100000;
     final alarm = AlarmModel(
@@ -190,6 +201,7 @@ class AlarmService {
       imagePath: imagePath,
       reminderMins: reminderMins,
       ringtonePath: ringtonePath,
+      vibrate: vibrate,
     );
     _cache.add(alarm);
     await _persist();
@@ -221,14 +233,16 @@ class AlarmService {
 
   // ── Notifications ─────────────────────────────────────────────────────────
 
-  static AndroidNotificationSound? _resolveSound(String ringtonePath) {
-    if (ringtonePath == 'default') return null; // use device default
+  static AndroidNotificationSound _resolveSound(String ringtonePath) {
     if (ringtonePath.startsWith('asset:')) {
       final name = ringtonePath.replaceFirst('asset:', '');
       return RawResourceAndroidNotificationSound(name);
     }
-    // Device file path → use URI sound
-    return UriAndroidNotificationSound(ringtonePath);
+    if (ringtonePath != 'default') {
+      return UriAndroidNotificationSound(ringtonePath);
+    }
+    // 'default' → use a1 so notification and AlarmRingScreen play the same file.
+    return RawResourceAndroidNotificationSound('a1');
   }
 
   static Future<void> _scheduleNotification(AlarmModel alarm) async {
@@ -272,10 +286,11 @@ class AlarmService {
       channelDescription: 'تنبيهات المنبهات المجدولة',
       importance: Importance.max,
       priority: Priority.high,
-      enableVibration: true,
+      enableVibration: alarm.vibrate,
       playSound: true,
       sound: sound,
       fullScreenIntent: true,
+      autoCancel: true,
       category: AndroidNotificationCategory.alarm,
       audioAttributesUsage: AudioAttributesUsage.alarm,
       styleInformation: styleInfo,
