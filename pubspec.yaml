@@ -38,6 +38,12 @@ dependencies:
   android_intent_plus: ^4.0.0
   archive: ^3.6.1
   syncfusion_flutter_pdfviewer: ^33.2.6
+  flutter_quill: ^11.5.0
+  xml: ^6.5.0
+  image_picker: ^1.1.0
+  flutter_local_notifications: ^18.0.0
+  timezone: ^0.9.4
+  audioplayers: ^6.1.0
   flutter_localizations:
     sdk: flutter
 
@@ -48,3 +54,10 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  assets:
+    - assets/audio/
+    - assets/audio/a1.mp3
+    - assets/audio/a2.mp3
+    - assets/audio/a3.mp3
+    - assets/audio/a4.mp3
+    - assets/audio/a5.mp3

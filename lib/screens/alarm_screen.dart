@@ -1,0 +1,831 @@
+import 'dart:io';
+import 'dart:math' as math;
+import 'package:flutter/material.dart';
+import 'package:google_fonts/google_fonts.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:file_picker/file_picker.dart';
+import 'package:audioplayers/audioplayers.dart';
+import '../services/alarm_service.dart';
+import '../services/app_files_service.dart';
+import '../l10n/strings.dart';
+
+// ── Entry point ───────────────────────────────────────────────────────────────
+
+class AlarmScreen extends StatefulWidget {
+  const AlarmScreen({super.key});
+
+  static Future<void> open(BuildContext context) =>
+      Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AlarmScreen()));
+
+  @override
+  State<AlarmScreen> createState() => _AlarmScreenState();
+}
+
+class _AlarmScreenState extends State<AlarmScreen> {
+  List<AlarmModel> _alarms = [];
+
+  @override
+  void initState() {
+    super.initState();
+    _reload();
+  }
+
+  void _reload() => setState(() => _alarms = AlarmService.all.toList());
+
+  // ── Add / Edit ─────────────────────────────────────────────────────────────
+
+  Future<void> _showEditor({AlarmModel? alarm}) async {
+    final result = await showModalBottomSheet<AlarmModel>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (_) => _AlarmEditor(existing: alarm),
+    );
+    if (result == null) return;
+    if (alarm == null) {
+      await AlarmService.add(
+        label:        result.label,
+        hour:         result.hour,
+        minute:       result.minute,
+        imagePath:    result.imagePath,
+        reminderMins: result.reminderMins,
+        ringtonePath: result.ringtonePath,
+      );
+    } else {
+      await AlarmService.update(result);
+    }
+    _reload();
+  }
+
+  Future<void> _delete(AlarmModel alarm) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (_) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: Text('حذف المنبه', style: GoogleFonts.cairo(fontWeight: FontWeight.w700)),
+        content: Text('هل تريد حذف "${alarm.label}"؟', style: GoogleFonts.cairo()),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false),
+              child: Text(S.cancel, style: GoogleFonts.cairo())),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: Colors.red),
+            onPressed: () => Navigator.pop(context, true),
+            child: Text(S.delete, style: GoogleFonts.cairo()),
+          ),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    await AlarmService.remove(alarm.id);
+    _reload();
+  }
+
+  // ── Build ──────────────────────────────────────────────────────────────────
+
+  @override
+  Widget build(BuildContext context) {
+    return Directionality(
+      textDirection: TextDirection.rtl,
+      child: Scaffold(
+        backgroundColor: const Color(0xFFF5C88A),
+        appBar: _buildAppBar(),
+        body: _alarms.isEmpty ? _buildEmpty() : _buildList(),
+        floatingActionButton: AlarmService.count < AlarmService.maxAlarms
+            ? FloatingActionButton.extended(
+                backgroundColor: const Color(0xFFE8904A),
+                foregroundColor: Colors.white,
+                icon: const Icon(Icons.add_alarm_rounded),
+                label: Text('منبه جديد', style: GoogleFonts.cairo(fontWeight: FontWeight.w700)),
+                onPressed: () => _showEditor(),
+              )
+            : null,
+      ),
+    );
+  }
+
+  AppBar _buildAppBar() {
+    final count = _alarms.length;
+    final pct   = (count / AlarmService.maxAlarms).clamp(0.0, 1.0);
+    final color = count >= AlarmService.maxAlarms ? Colors.red : const Color(0xFFE8904A);
+
+    return AppBar(
+      backgroundColor: const Color(0xFFE8904A),
+      foregroundColor: Colors.white,
+      title: Text('المنبهات الذكية',
+          style: GoogleFonts.cairo(fontWeight: FontWeight.w800, color: Colors.white)),
+      bottom: PreferredSize(
+        preferredSize: const Size.fromHeight(6),
+        child: Container(
+          height: 6,
+          margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+          decoration: BoxDecoration(borderRadius: BorderRadius.circular(3),
+              color: Colors.white.withValues(alpha: 0.3)),
+          child: FractionallySizedBox(
+            widthFactor: pct,
+            alignment: Alignment.centerRight,
+            child: Container(
+              decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(3), color: color),
+            ),
+          ),
+        ),
+      ),
+      actions: [
+        Padding(
+          padding: const EdgeInsets.only(left: 12),
+          child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+            Text('$count/${AlarmService.maxAlarms}',
+                style: GoogleFonts.cairo(
+                    fontSize: 13, fontWeight: FontWeight.w700,
+                    color: count >= AlarmService.maxAlarms ? Colors.yellow : Colors.white)),
+            Text('منبه', style: GoogleFonts.cairo(fontSize: 10, color: Colors.white70)),
+          ]),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildEmpty() => Center(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          const Icon(Icons.alarm_off_rounded, size: 72, color: Color(0xFFE8904A)),
+          const SizedBox(height: 12),
+          Text('لا توجد منبهات بعد',
+              style: GoogleFonts.cairo(fontSize: 18, fontWeight: FontWeight.w700, color: Colors.black54)),
+          const SizedBox(height: 6),
+          Text('اضغط + لإضافة منبه جديد',
+              style: GoogleFonts.cairo(fontSize: 13, color: Colors.black38)),
+        ]),
+      );
+
+  Widget _buildList() {
+    return ListView.separated(
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 80),
+      itemCount: _alarms.length,
+      separatorBuilder: (_, __) => const SizedBox(height: 10),
+      itemBuilder: (_, i) => _buildAlarmTile(_alarms[i]),
+    );
+  }
+
+  Widget _buildAlarmTile(AlarmModel alarm) {
+    return Dismissible(
+      key: ValueKey(alarm.id),
+      direction: DismissDirection.endToStart,
+      background: Container(
+        alignment: Alignment.centerLeft,
+        padding: const EdgeInsets.symmetric(horizontal: 20),
+        decoration: BoxDecoration(
+            color: Colors.red, borderRadius: BorderRadius.circular(20)),
+        child: const Icon(Icons.delete_rounded, color: Colors.white, size: 28),
+      ),
+      confirmDismiss: (_) async {
+        await _delete(alarm);
+        return false;
+      },
+      child: GestureDetector(
+        onTap: () => _showEditor(alarm: alarm),
+        child: Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: Colors.white.withValues(alpha: 0.85),
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(
+              color: alarm.isActive
+                  ? const Color(0xFFE8904A).withValues(alpha: 0.5)
+                  : Colors.grey.withValues(alpha: 0.3),
+              width: 1.5,
+            ),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.orange.withValues(alpha: alarm.isActive ? 0.12 : 0.04),
+                blurRadius: 10, offset: const Offset(0, 4),
+              ),
+            ],
+          ),
+          child: Row(children: [
+            // Image thumbnail
+            if (alarm.imagePath != null)
+              ClipRRect(
+                borderRadius: BorderRadius.circular(12),
+                child: Image.file(File(alarm.imagePath!),
+                    width: 52, height: 52, fit: BoxFit.cover),
+              )
+            else
+              Container(
+                width: 52, height: 52,
+                decoration: BoxDecoration(
+                  color: alarm.isActive
+                      ? const Color(0xFFE8904A).withValues(alpha: 0.15)
+                      : Colors.grey.withValues(alpha: 0.1),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Icon(Icons.alarm_rounded,
+                    color: alarm.isActive ? const Color(0xFFE8904A) : Colors.grey,
+                    size: 28),
+              ),
+            const SizedBox(width: 12),
+
+            // Info
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(alarm.label,
+                    style: GoogleFonts.cairo(
+                        fontSize: 15, fontWeight: FontWeight.w700,
+                        color: alarm.isActive ? Colors.black87 : Colors.grey)),
+                const SizedBox(height: 2),
+                Row(children: [
+                  Icon(Icons.schedule_rounded, size: 13,
+                      color: alarm.isActive ? const Color(0xFFE8904A) : Colors.grey),
+                  const SizedBox(width: 4),
+                  Text(alarm.displayTime,
+                      style: GoogleFonts.cairo(
+                          fontSize: 20, fontWeight: FontWeight.w900,
+                          color: alarm.isActive ? const Color(0xFFE8904A) : Colors.grey)),
+                  const SizedBox(width: 8),
+                  if (alarm.reminderMins > 0)
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                      decoration: BoxDecoration(
+                        color: Colors.blue.withValues(alpha: 0.1),
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(color: Colors.blue.withValues(alpha: 0.3)),
+                      ),
+                      child: Text(alarm.reminderLabel,
+                          style: GoogleFonts.cairo(fontSize: 10, color: Colors.blue.shade700)),
+                    ),
+                ]),
+                const SizedBox(height: 3),
+                Row(children: [
+                  Icon(Icons.music_note_rounded, size: 11,
+                      color: alarm.isActive
+                          ? const Color(0xFFE8904A).withValues(alpha: 0.7)
+                          : Colors.grey.shade400),
+                  const SizedBox(width: 3),
+                  Text(alarm.ringtoneLabel,
+                      style: GoogleFonts.cairo(
+                          fontSize: 11,
+                          color: alarm.isActive
+                              ? Colors.black45
+                              : Colors.grey.shade400)),
+                ]),
+              ]),
+            ),
+
+            // Toggle
+            Switch.adaptive(
+              value: alarm.isActive,
+              activeThumbColor: const Color(0xFFE8904A),
+              activeTrackColor: const Color(0xFFE8904A).withValues(alpha: 0.4),
+              onChanged: (_) async {
+                await AlarmService.toggle(alarm.id);
+                _reload();
+              },
+            ),
+          ]),
+        ),
+      ),
+    );
+  }
+}
+
+// ── Alarm Editor Bottom Sheet ──────────────────────────────────────────────────
+
+class _AlarmEditor extends StatefulWidget {
+  final AlarmModel? existing;
+  const _AlarmEditor({this.existing});
+
+  @override
+  State<_AlarmEditor> createState() => _AlarmEditorState();
+}
+
+class _AlarmEditorState extends State<_AlarmEditor> {
+  late TextEditingController _labelCtrl;
+  late int    _hour;
+  late int    _minute;
+  late int    _reminderMins;
+  String?     _imagePath;
+  late String _ringtonePath;
+
+  final AudioPlayer _player = AudioPlayer();
+  String? _playingTone;
+
+  static const _builtinTones = [
+    ('default',  'نغمة الجهاز',  Icons.phone_android_rounded),
+    ('asset:a1', 'نغمة 1',       Icons.music_note_rounded),
+    ('asset:a2', 'نغمة 2',       Icons.music_note_rounded),
+    ('asset:a3', 'نغمة 3',       Icons.music_note_rounded),
+    ('asset:a4', 'نغمة 4',       Icons.music_note_rounded),
+    ('asset:a5', 'نغمة 5',       Icons.music_note_rounded),
+  ];
+
+  @override
+  void initState() {
+    super.initState();
+    final e = widget.existing;
+    _labelCtrl    = TextEditingController(text: e?.label ?? '');
+    _hour         = e?.hour         ?? TimeOfDay.now().hour;
+    _minute       = e?.minute       ?? TimeOfDay.now().minute;
+    _reminderMins = e?.reminderMins ?? 0;
+    _imagePath    = e?.imagePath;
+    _ringtonePath = e?.ringtonePath ?? 'default';
+  }
+
+  @override
+  void dispose() {
+    _player.dispose();
+    _labelCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _previewTone(String path) async {
+    await _player.stop();
+    if (_playingTone == path) {
+      setState(() => _playingTone = null);
+      return;
+    }
+    setState(() => _playingTone = path);
+    try {
+      if (path == 'default') {
+        // Can't preview system default in-app
+        setState(() => _playingTone = null);
+        return;
+      }
+      if (path.startsWith('asset:')) {
+        final name = path.replaceFirst('asset:', '');
+        await _player.play(AssetSource('audio/$name.mp3'));
+      } else {
+        await _player.play(DeviceFileSource(path));
+      }
+      _player.onPlayerComplete.listen((_) {
+        if (mounted) setState(() => _playingTone = null);
+      });
+    } catch (_) {
+      setState(() => _playingTone = null);
+    }
+  }
+
+  Future<void> _pickDeviceTone() async {
+    await _player.stop();
+    setState(() => _playingTone = null);
+    final result = await FilePicker.platform.pickFiles(
+      type: FileType.audio,
+      allowMultiple: false,
+    );
+    if (result?.files.single.path != null) {
+      setState(() => _ringtonePath = result!.files.single.path!);
+    }
+  }
+
+  Future<void> _pickTime() async {
+    final t = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay(hour: _hour, minute: _minute),
+      builder: (ctx, child) => Directionality(
+          textDirection: TextDirection.rtl,
+          child: child!),
+    );
+    if (t != null) setState(() { _hour = t.hour; _minute = t.minute; });
+  }
+
+  Future<void> _pickImage() async {
+    final choice = await showModalBottomSheet<String>(
+      context: context,
+      shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+      builder: (_) => SafeArea(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          const SizedBox(height: 8),
+          ListTile(
+            leading: const Icon(Icons.photo_library_rounded, color: Color(0xFFE8904A)),
+            title: Text('من معرض الجهاز', style: GoogleFonts.cairo()),
+            onTap: () => Navigator.pop(context, 'gallery'),
+          ),
+          ListTile(
+            leading: const Icon(Icons.camera_alt_rounded, color: Color(0xFFE8904A)),
+            title: Text('التقط صورة', style: GoogleFonts.cairo()),
+            onTap: () => Navigator.pop(context, 'camera'),
+          ),
+          ListTile(
+            leading: const Icon(Icons.folder_open_rounded, color: Color(0xFFE8904A)),
+            title: Text('من ملفات الجهاز', style: GoogleFonts.cairo()),
+            onTap: () => Navigator.pop(context, 'files'),
+          ),
+          ListTile(
+            leading: const Icon(Icons.apps_rounded, color: Color(0xFFE8904A)),
+            title: Text('من ملفات التطبيق', style: GoogleFonts.cairo()),
+            onTap: () => Navigator.pop(context, 'app'),
+          ),
+          const SizedBox(height: 8),
+        ]),
+      ),
+    );
+
+    if (!mounted) return;
+    switch (choice) {
+      case 'gallery':
+        final img = await ImagePicker().pickImage(source: ImageSource.gallery, imageQuality: 80);
+        if (img != null && mounted) setState(() => _imagePath = img.path);
+      case 'camera':
+        final img = await ImagePicker().pickImage(source: ImageSource.camera, imageQuality: 80);
+        if (img != null && mounted) setState(() => _imagePath = img.path);
+      case 'files':
+        final result = await FilePicker.platform.pickFiles(type: FileType.image);
+        if (result?.files.single.path != null && mounted) {
+          setState(() => _imagePath = result!.files.single.path);
+        }
+      case 'app':
+        await _pickFromAppFiles();
+    }
+  }
+
+  Future<void> _pickFromAppFiles() async {
+    final allFiles = await AppFilesService.getAllFiles();
+    const imgExts = {'.jpg', '.jpeg', '.png', '.webp', '.bmp', '.gif', '.heic'};
+    final images = allFiles
+        .where((f) => imgExts.contains('.${f.path.split('.').last.toLowerCase()}'))
+        .toList();
+
+    if (!mounted) return;
+    if (images.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('لا توجد صور داخل التطبيق', style: GoogleFonts.cairo()),
+          backgroundColor: Colors.orange,
+        ),
+      );
+      return;
+    }
+
+    final picked = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (_) => _AppImagePicker(images: images),
+    );
+    if (picked != null && mounted) setState(() => _imagePath = picked);
+  }
+
+  void _save() {
+    final label = _labelCtrl.text.trim();
+    if (label.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('أدخل اسم المنبه', style: GoogleFonts.cairo()),
+            backgroundColor: Colors.red),
+      );
+      return;
+    }
+    final result = (widget.existing ?? AlarmModel(
+      id: 0, label: '', hour: 0, minute: 0,
+    )).copyWith(
+      label:        label,
+      hour:         _hour,
+      minute:       _minute,
+      imagePath:    _imagePath,
+      reminderMins: _reminderMins,
+      ringtonePath: _ringtonePath,
+      isActive:     widget.existing?.isActive ?? true,
+    );
+    Navigator.pop(context, result);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final h = _hour.toString().padLeft(2, '0');
+    final m = _minute.toString().padLeft(2, '0');
+
+    return Directionality(
+      textDirection: TextDirection.rtl,
+      child: Container(
+        decoration: const BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+        ),
+        padding: EdgeInsets.only(
+            bottom: MediaQuery.of(context).viewInsets.bottom),
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(20, 20, 20, 24),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            // Handle
+            Center(child: Container(width: 40, height: 4,
+                decoration: BoxDecoration(color: Colors.grey.shade300,
+                    borderRadius: BorderRadius.circular(2)))),
+            const SizedBox(height: 16),
+
+            Text(widget.existing == null ? 'منبه جديد' : 'تعديل المنبه',
+                style: GoogleFonts.cairo(fontSize: 20, fontWeight: FontWeight.w800),
+                textAlign: TextAlign.center),
+            const SizedBox(height: 20),
+
+            // Time picker button
+            GestureDetector(
+              onTap: _pickTime,
+              child: Container(
+                padding: const EdgeInsets.symmetric(vertical: 18),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFF5C88A).withValues(alpha: 0.4),
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(color: const Color(0xFFE8904A).withValues(alpha: 0.4)),
+                ),
+                child: Column(children: [
+                  Text('$h:$m',
+                      style: GoogleFonts.cairo(
+                          fontSize: 52, fontWeight: FontWeight.w900,
+                          color: const Color(0xFFE8904A), height: 1.0)),
+                  Text('اضغط لتغيير الوقت',
+                      style: GoogleFonts.cairo(fontSize: 12, color: Colors.black45)),
+                ]),
+              ),
+            ),
+            const SizedBox(height: 16),
+
+            // Label
+            TextField(
+              controller: _labelCtrl,
+              style: GoogleFonts.cairo(),
+              decoration: InputDecoration(
+                labelText: 'اسم المنبه',
+                labelStyle: GoogleFonts.cairo(),
+                prefixIcon: const Icon(Icons.label_rounded, color: Color(0xFFE8904A)),
+                border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
+                focusedBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(14),
+                    borderSide: const BorderSide(color: Color(0xFFE8904A), width: 2)),
+              ),
+            ),
+            const SizedBox(height: 14),
+
+            // Reminder selector
+            Text('التذكير المسبق', style: GoogleFonts.cairo(fontWeight: FontWeight.w700, fontSize: 14)),
+            const SizedBox(height: 8),
+            Row(children: [
+              _reminderChip('عند الموعد', 0),
+              const SizedBox(width: 8),
+              _reminderChip('قبل 3 ساعات', 180),
+              const SizedBox(width: 8),
+              _reminderChip('قبل 4 ساعات', 240),
+            ]),
+            const SizedBox(height: 14),
+
+            // Ringtone picker
+            Text('نغمة المنبه', style: GoogleFonts.cairo(fontWeight: FontWeight.w700, fontSize: 14)),
+            const SizedBox(height: 8),
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(children: [
+                ..._builtinTones.map((tone) {
+                  final selected = _ringtonePath == tone.$1;
+                  return Padding(
+                    padding: const EdgeInsets.only(left: 8),
+                    child: GestureDetector(
+                      onTap: () => setState(() => _ringtonePath = tone.$1),
+                      child: AnimatedContainer(
+                        duration: const Duration(milliseconds: 180),
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                        decoration: BoxDecoration(
+                          color: selected
+                              ? const Color(0xFFE8904A)
+                              : Colors.grey.shade100,
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(
+                            color: selected
+                                ? const Color(0xFFE8904A)
+                                : Colors.grey.shade300,
+                          ),
+                        ),
+                        child: Row(mainAxisSize: MainAxisSize.min, children: [
+                          Icon(tone.$3, size: 15,
+                              color: selected ? Colors.white : Colors.black54),
+                          const SizedBox(width: 5),
+                          Text(tone.$2,
+                              style: GoogleFonts.cairo(
+                                  fontSize: 12,
+                                  fontWeight: selected
+                                      ? FontWeight.w700
+                                      : FontWeight.w500,
+                                  color: selected
+                                      ? Colors.white
+                                      : Colors.black54)),
+                          if (tone.$1 != 'default') ...[
+                            const SizedBox(width: 6),
+                            GestureDetector(
+                              onTap: () => _previewTone(tone.$1),
+                              child: Icon(
+                                _playingTone == tone.$1
+                                    ? Icons.stop_circle_rounded
+                                    : Icons.play_circle_rounded,
+                                size: 18,
+                                color: selected
+                                    ? Colors.white
+                                    : const Color(0xFFE8904A),
+                              ),
+                            ),
+                          ],
+                        ]),
+                      ),
+                    ),
+                  );
+                }),
+                const SizedBox(width: 8),
+                OutlinedButton.icon(
+                  onPressed: _pickDeviceTone,
+                  icon: const Icon(Icons.folder_open_rounded,
+                      size: 15, color: Color(0xFFE8904A)),
+                  label: Text('من الجهاز',
+                      style: GoogleFonts.cairo(
+                          fontSize: 12, color: const Color(0xFFE8904A))),
+                  style: OutlinedButton.styleFrom(
+                    side: const BorderSide(color: Color(0xFFE8904A)),
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12)),
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                  ),
+                ),
+              ]),
+            ),
+            if (!_builtinTones.any((t) => t.$1 == _ringtonePath))
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Row(children: [
+                  const Icon(Icons.audio_file_rounded,
+                      size: 14, color: Color(0xFFE8904A)),
+                  const SizedBox(width: 4),
+                  Expanded(
+                    child: Text(_ringtonePath.split('/').last,
+                        style: GoogleFonts.cairo(
+                            fontSize: 11, color: Colors.black54),
+                        overflow: TextOverflow.ellipsis),
+                  ),
+                ]),
+              ),
+            const SizedBox(height: 14),
+
+            // Image
+            Text('صورة مرتبطة', style: GoogleFonts.cairo(fontWeight: FontWeight.w700, fontSize: 14)),
+            const SizedBox(height: 8),
+            Row(children: [
+              if (_imagePath != null) ...[
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(12),
+                  child: Image.file(File(_imagePath!),
+                      width: 64, height: 64, fit: BoxFit.cover),
+                ),
+                const SizedBox(width: 10),
+                IconButton(
+                  onPressed: () => setState(() => _imagePath = null),
+                  icon: const Icon(Icons.close_rounded, color: Colors.red),
+                ),
+                const SizedBox(width: 4),
+              ],
+              OutlinedButton.icon(
+                onPressed: _pickImage,
+                icon: const Icon(Icons.image_rounded, color: Color(0xFFE8904A)),
+                label: Text(_imagePath == null ? 'إضافة صورة' : 'تغيير',
+                    style: GoogleFonts.cairo(color: const Color(0xFFE8904A))),
+                style: OutlinedButton.styleFrom(
+                  side: const BorderSide(color: Color(0xFFE8904A)),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                ),
+              ),
+            ]),
+            const SizedBox(height: 22),
+
+            // Save button
+            FilledButton.icon(
+              onPressed: _save,
+              icon: const Icon(Icons.check_rounded),
+              label: Text('حفظ المنبه', style: GoogleFonts.cairo(fontWeight: FontWeight.w700, fontSize: 16)),
+              style: FilledButton.styleFrom(
+                backgroundColor: const Color(0xFFE8904A),
+                padding: const EdgeInsets.symmetric(vertical: 14),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+              ),
+            ),
+          ]),
+        ),
+      ),
+    );
+  }
+
+  Widget _reminderChip(String label, int mins) {
+    final selected = _reminderMins == mins;
+    return GestureDetector(
+      onTap: () => setState(() => _reminderMins = mins),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+        decoration: BoxDecoration(
+          color: selected ? const Color(0xFFE8904A) : Colors.grey.shade100,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(
+              color: selected ? const Color(0xFFE8904A) : Colors.grey.shade300),
+        ),
+        child: Text(label,
+            style: GoogleFonts.cairo(
+                fontSize: 12,
+                fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                color: selected ? Colors.white : Colors.black54)),
+      ),
+    );
+  }
+}
+
+// ── App Image Picker (browse images stored in app categories) ─────────────────
+
+class _AppImagePicker extends StatelessWidget {
+  final List<File> images;
+  const _AppImagePicker({required this.images});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      height: MediaQuery.of(context).size.height * 0.68,
+      decoration: const BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+      ),
+      child: Column(children: [
+        const SizedBox(height: 12),
+        Container(
+          width: 40, height: 4,
+          decoration: BoxDecoration(
+            color: Colors.grey.shade300,
+            borderRadius: BorderRadius.circular(2),
+          ),
+        ),
+        const SizedBox(height: 12),
+        Text('صور التطبيق',
+            style: GoogleFonts.cairo(fontSize: 18, fontWeight: FontWeight.w800)),
+        const SizedBox(height: 4),
+        Text('${images.length} صورة',
+            style: GoogleFonts.cairo(fontSize: 12, color: Colors.black45)),
+        const SizedBox(height: 12),
+        Expanded(
+          child: GridView.builder(
+            padding: const EdgeInsets.fromLTRB(12, 0, 12, 24),
+            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: 3,
+              crossAxisSpacing: 6,
+              mainAxisSpacing: 6,
+            ),
+            itemCount: images.length,
+            itemBuilder: (ctx, i) {
+              final file = images[i];
+              return GestureDetector(
+                onTap: () => Navigator.pop(ctx, file.path),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(10),
+                  child: Image.file(file, fit: BoxFit.cover,
+                      errorBuilder: (_, __, ___) => Container(
+                            color: Colors.grey.shade200,
+                            child: const Icon(Icons.broken_image_rounded,
+                                color: Colors.grey),
+                          )),
+                ),
+              );
+            },
+          ),
+        ),
+      ]),
+    );
+  }
+}
+
+// ── Circular Arc Painter (used on home card) ──────────────────────────────────
+
+class AlarmArcPainter extends CustomPainter {
+  final double progress; // 0.0 → 1.0
+  final Color  color;
+
+  const AlarmArcPainter({required this.progress, required this.color});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final c = Offset(size.width / 2, size.height / 2);
+    final r = math.min(size.width, size.height) / 2 - 3;
+
+    final bg = Paint()
+      ..color = Colors.white.withValues(alpha: 0.25)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 5
+      ..strokeCap = StrokeCap.round;
+    canvas.drawCircle(c, r, bg);
+
+    if (progress > 0) {
+      final fg = Paint()
+        ..color = color
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 5
+        ..strokeCap = StrokeCap.round;
+      canvas.drawArc(
+        Rect.fromCircle(center: c, radius: r),
+        -math.pi / 2,
+        2 * math.pi * progress,
+        false,
+        fg,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant AlarmArcPainter old) =>
+      old.progress != progress || old.color != color;
+}

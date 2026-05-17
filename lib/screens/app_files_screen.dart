@@ -237,6 +237,21 @@ class _AppFilesScreenState extends State<AppFilesScreen>
                         color: Colors.grey.shade200,
                         child: const Icon(Icons.broken_image_rounded))),
                 Positioned(
+                  top: 4, right: 4,
+                  child: GestureDetector(
+                    onTap: () => _deleteFile(file),
+                    child: Container(
+                      width: 24, height: 24,
+                      decoration: BoxDecoration(
+                        color: Colors.red.withValues(alpha: 0.85),
+                        shape: BoxShape.circle,
+                      ),
+                      child: const Icon(Icons.close_rounded,
+                          color: Colors.white, size: 14),
+                    ),
+                  ),
+                ),
+                Positioned(
                   bottom: 0, left: 0, right: 0,
                   child: Container(
                     padding: const EdgeInsets.symmetric(
@@ -308,13 +323,44 @@ class _AppFilesScreenState extends State<AppFilesScreen>
                     ],
                   ),
                 ),
-                const Icon(Icons.chevron_right_rounded,
-                    color: Colors.black26, size: 20),
+                GestureDetector(
+                  onTap: () => _deleteFile(file),
+                  child: const Padding(
+                    padding: EdgeInsets.all(4),
+                    child: Icon(Icons.delete_outline_rounded,
+                        color: Colors.red, size: 20),
+                  ),
+                ),
               ]),
             ),
           );
         },
       );
+
+  Future<void> _deleteFile(File file) async {
+    final name = p.basename(file.path);
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (_) => AlertDialog(
+        title: Text(S.isAr ? 'حذف الملف؟' : 'Delete?',
+            style: GoogleFonts.cairo()),
+        content: Text(name, style: GoogleFonts.cairo()),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: Text(S.cancel, style: GoogleFonts.cairo())),
+          TextButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: Text(S.delete,
+                  style: GoogleFonts.cairo(color: Colors.red))),
+        ],
+      ),
+    );
+    if (ok == true) {
+      await file.delete();
+      _load();
+    }
+  }
 
   // ── File opener ───────────────────────────────────────────────────────────
 

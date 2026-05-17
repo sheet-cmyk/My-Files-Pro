@@ -2,15 +2,20 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:flutter_quill/flutter_quill.dart' show FlutterQuillLocalizations;
 import 'package:google_fonts/google_fonts.dart';
 import 'screens/home_screen.dart';
 import 'screens/folders_screen.dart';
 import 'screens/camera_screen.dart';
 import 'screens/lock_screen.dart';
+import 'screens/alarm_ring_screen.dart';
 import 'services/storage_service.dart';
 import 'services/locale_service.dart';
 import 'services/biometric_service.dart';
+import 'services/alarm_service.dart';
 import 'l10n/strings.dart';
+
+final GlobalKey<NavigatorState> appNavigatorKey = GlobalKey<NavigatorState>();
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -18,6 +23,19 @@ void main() async {
   await LocaleService.init();
   await BiometricService.init();
   await StorageService.initFolders();
+  await AlarmService.init();
+  AlarmService.onAlarmTapped = (alarm) {
+    // Defer until the navigator is ready (first frame may not be done yet).
+    void _go() => appNavigatorKey.currentState?.push(MaterialPageRoute(
+          fullscreenDialog: true,
+          builder: (_) => AlarmRingScreen(alarm: alarm),
+        ));
+    if (appNavigatorKey.currentState != null) {
+      _go();
+    } else {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _go());
+    }
+  };
   SystemChrome.setSystemUIOverlayStyle(
     const SystemUiOverlayStyle(
       statusBarColor: Colors.transparent,
@@ -55,14 +73,20 @@ class _FileManagerAppState extends State<FileManagerApp> {
   Widget build(BuildContext context) {
     final locale = LocaleService.notifier.value;
     return MaterialApp(
+      navigatorKey: appNavigatorKey,
       title: S.appName,
       debugShowCheckedModeBanner: false,
       locale: locale,
-      supportedLocales: const [Locale('ar'), Locale('en')],
+      supportedLocales: const [
+        Locale('ar'),
+        Locale('en'),
+        Locale('en', 'US'),
+      ],
       localizationsDelegates: const [
         GlobalMaterialLocalizations.delegate,
         GlobalWidgetsLocalizations.delegate,
         GlobalCupertinoLocalizations.delegate,
+        FlutterQuillLocalizations.delegate,
       ],
       theme: ThemeData(
         colorScheme: ColorScheme.fromSeed(
@@ -99,7 +123,10 @@ class _MainNavigationScreenState extends State<MainNavigationScreen>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _screens = [HomeScreen(), FoldersScreen()];
-    WidgetsBinding.instance.addPostFrameCallback((_) => _checkLock());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _checkLock();
+      AlarmService.checkLaunchNotification();
+    });
     LocaleService.notifier.addListener(_rebuild);
   }
 

@@ -6,6 +6,9 @@ import 'package:android_intent_plus/android_intent.dart';
 import 'app_files_screen.dart';
 import 'favorites_screen.dart';
 import 'pdf_editor_screen.dart';
+import 'word_editor_screen.dart';
+import 'alarm_screen.dart';
+import '../services/alarm_service.dart';
 import 'settings_overlay.dart';
 import '../l10n/strings.dart';
 import '../services/cloud_service.dart';
@@ -44,7 +47,16 @@ class _HomeScreenState extends State<HomeScreen>
   int  _appFileCount   = 0;
   bool _appFilesLoading = true;
 
+  // Alarms
+  int _alarmCount = 0;
+
+  // Installed apps status
+  final Map<String, bool> _appInstalled = {};
+
   OverlayEntry? _settingsEntry;
+
+  static const _kDrivePkg = 'com.google.android.apps.docs';
+  static const _kMegaPkg  = 'mega.privacy.android.app';
 
   @override
   void initState() {
@@ -95,9 +107,62 @@ class _HomeScreenState extends State<HomeScreen>
   }
 
   Future<void> _loadAll() async {
+    _checkInstalledApps();
     await _loadStorage();
     await _loadCloudQuota();
     await _loadAppFilesCount();
+    _refreshAlarmCount();
+  }
+
+  void _refreshAlarmCount() =>
+      setState(() => _alarmCount = AlarmService.count);
+
+  Future<void> _openAlarms() async {
+    await AlarmScreen.open(context);
+    _refreshAlarmCount();
+  }
+
+  Future<void> _checkInstalledApps() async {
+    for (final entry in {
+      'drive': _kDrivePkg,
+      'mega':  _kMegaPkg,
+    }.entries) {
+      try {
+        final intent = AndroidIntent(
+          action: 'android.intent.action.MAIN',
+          package: entry.value,
+          flags: [0x10200000],
+        );
+        final ok = await intent.canResolveActivity();
+        if (mounted) setState(() => _appInstalled[entry.key] = ok ?? false);
+      } catch (_) {
+        if (mounted) setState(() => _appInstalled[entry.key] = false);
+      }
+    }
+  }
+
+  Future<void> _launchApp(String package) async {
+    // Try opening via MAIN+LAUNCHER intent (works when app is installed)
+    try {
+      await AndroidIntent(
+        action: 'android.intent.action.MAIN',
+        category: 'android.intent.category.LAUNCHER',
+        package: package,
+        flags: [0x10000000], // FLAG_ACTIVITY_NEW_TASK
+      ).launch();
+      return;
+    } catch (_) {}
+
+    // Fallback: open Play Store app, then browser
+    final market = Uri.parse('market://details?id=$package');
+    if (await canLaunchUrl(market)) {
+      await launchUrl(market, mode: LaunchMode.externalApplication);
+    } else {
+      await launchUrl(
+        Uri.parse('https://play.google.com/store/apps/details?id=$package'),
+        mode: LaunchMode.externalApplication,
+      );
+    }
   }
 
   Future<void> _loadStorage() async {
@@ -170,28 +235,8 @@ class _HomeScreenState extends State<HomeScreen>
     super.dispose();
   }
 
-  Future<void> _openGoogleDrive() async {
-    const package      = 'com.google.android.apps.docs';
-    const playStoreUri = 'https://play.google.com/store/apps/details?id=$package';
-    try {
-      const intent = AndroidIntent(
-        action: 'android.intent.action.MAIN',
-        package: package,
-        flags: [0x10200000],
-      );
-      await intent.launch();
-    } catch (_) {
-      await launchUrl(Uri.parse(playStoreUri),
-          mode: LaunchMode.externalApplication);
-    }
-  }
-
-  Future<void> _openMega() async {
-    await launchUrl(
-      Uri.parse('https://play.google.com/store/apps/details?id=mega.privacy.android.app'),
-      mode: LaunchMode.externalApplication,
-    );
-  }
+  Future<void> _openGoogleDrive() => _launchApp(_kDrivePkg);
+  Future<void> _openMega()        => _launchApp(_kMegaPkg);
 
   void _openAppFiles() => Navigator.push(
       context, MaterialPageRoute(builder: (_) => const AppFilesScreen()));
@@ -210,6 +255,7 @@ class _HomeScreenState extends State<HomeScreen>
           'barType' : _isCloudLoading ? 'loading' : 'ecg',
           'ecgColor': const Color(0xFF26A69A),
           'onTap'   : _openGoogleDrive,
+          'appKey'  : 'drive',
         },
         // MEGA
         {
@@ -220,6 +266,7 @@ class _HomeScreenState extends State<HomeScreen>
           'barType' : 'ecg',
           'ecgColor': const Color(0xFFD90007),
           'onTap'   : _openMega,
+          'appKey'  : 'mega',
         },
         // Internal Storage
         {
@@ -235,15 +282,14 @@ class _HomeScreenState extends State<HomeScreen>
           'barType' : _isLoading ? 'loading' : _hasError ? 'none' : 'linear',
           'onTap'   : null,
         },
-        // Alerts
+        // Alerts / Alarms
         {
           'title'   : S.alertCard,
-          'subtitle': '239',
-          'percent' : 0.12,
-          'iconType': 'emoji',
-          'emoji'   : '🔔',
+          'subtitle': '$_alarmCount / ${AlarmService.maxAlarms}',
+          'percent' : (_alarmCount / AlarmService.maxAlarms).clamp(0.0, 1.0),
+          'iconType': 'alarm',
           'barType' : 'none',
-          'onTap'   : null,
+          'onTap'   : _openAlarms,
         },
         // Photos & Docs (app files)
         {
@@ -282,7 +328,7 @@ class _HomeScreenState extends State<HomeScreen>
                 const SizedBox(height: 14),
                 _buildMergeButton(),
                 const SizedBox(height: 14),
-                _buildConversionButton(title: S.wordToPdf, isWord: true),
+                _buildWordEditorButton(),
                 const SizedBox(height: 20),
               ],
             ),
@@ -390,6 +436,30 @@ class _HomeScreenState extends State<HomeScreen>
     );
   }
 
+  Widget _buildAlarmIcon(double progress) {
+    final color = progress >= 1.0
+        ? Colors.red
+        : progress >= 0.7
+            ? Colors.orange.shade700
+            : const Color(0xFFE8904A);
+    return Stack(alignment: Alignment.center, children: [
+      CustomPaint(
+        size: const Size(62, 62),
+        painter: AlarmArcPainter(progress: progress, color: color),
+      ),
+      Column(mainAxisSize: MainAxisSize.min, children: [
+        Icon(Icons.alarm_rounded, color: color, size: 26),
+        Text(
+          '${AlarmService.count}',
+          style: TextStyle(
+            fontSize: 11, fontWeight: FontWeight.w900,
+            color: color, height: 1.0,
+          ),
+        ),
+      ]),
+    ]);
+  }
+
   Widget _buildDriveIcon() => CustomPaint(
         size: const Size(36, 32),
         painter: _DriveLogoPainter(),
@@ -456,6 +526,8 @@ class _HomeScreenState extends State<HomeScreen>
     final barType   = card['barType']  as String;
     final ecgColor  = card['ecgColor'] as Color? ?? const Color(0xFF26A69A);
     final VoidCallback? onTap = card['onTap'] as VoidCallback?;
+    final appKey    = card['appKey']   as String?;
+    final isInstalled = appKey != null && (_appInstalled[appKey] ?? false);
 
     final isLinear  = barType == 'linear';
     final isEcg     = barType == 'ecg';
@@ -473,6 +545,7 @@ class _HomeScreenState extends State<HomeScreen>
       case 'drive': iconWidget = _buildDriveIcon(); break;
       case 'mega':  iconWidget = _buildMegaIcon();  break;
       case 'files': iconWidget = _buildFilesIcon(); break;
+      case 'alarm': iconWidget = _buildAlarmIcon(percent); break;
       default:
         iconWidget = Text(card['emoji'] as String,
             style: const TextStyle(fontSize: 28));
@@ -486,9 +559,13 @@ class _HomeScreenState extends State<HomeScreen>
           color: const Color(0xFFF0A86B).withValues(alpha: 0.6),
           borderRadius: BorderRadius.circular(24),
           border: Border.all(
-              color: Colors.white.withValues(alpha: 0.6), width: 1.5),
+              color: isInstalled
+                  ? Colors.green.withValues(alpha: 0.7)
+                  : Colors.white.withValues(alpha: 0.6),
+              width: isInstalled ? 2.0 : 1.5),
           boxShadow: [BoxShadow(
-              color: Colors.orange.withValues(alpha: 0.15),
+              color: (isInstalled ? Colors.green : Colors.orange)
+                  .withValues(alpha: 0.18),
               blurRadius: 12, offset: const Offset(0, 6))],
         ),
         child: Padding(
@@ -496,21 +573,37 @@ class _HomeScreenState extends State<HomeScreen>
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
-              // Icon circle
-              Container(
-                width: 62, height: 62,
-                decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: 0.5),
-                    shape: BoxShape.circle),
-                child: Center(
-                  child: isLoading
-                      ? const SizedBox(
-                          width: 24, height: 24,
-                          child: CircularProgressIndicator(
-                              strokeWidth: 2.5, color: Color(0xFFE8904A)))
-                      : iconWidget,
+              // Icon circle with installed badge
+              Stack(clipBehavior: Clip.none, children: [
+                Container(
+                  width: 62, height: 62,
+                  decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.5),
+                      shape: BoxShape.circle),
+                  child: Center(
+                    child: isLoading
+                        ? const SizedBox(
+                            width: 24, height: 24,
+                            child: CircularProgressIndicator(
+                                strokeWidth: 2.5, color: Color(0xFFE8904A)))
+                        : iconWidget,
+                  ),
                 ),
-              ),
+                if (isInstalled)
+                  Positioned(
+                    bottom: 0, right: 0,
+                    child: Container(
+                      width: 20, height: 20,
+                      decoration: BoxDecoration(
+                        color: Colors.green,
+                        shape: BoxShape.circle,
+                        border: Border.all(color: Colors.white, width: 1.5),
+                      ),
+                      child: const Icon(Icons.check_rounded,
+                          size: 13, color: Colors.white),
+                    ),
+                  ),
+              ]),
               const SizedBox(height: 6),
 
               // Percentage / count badge
@@ -682,6 +775,43 @@ class _HomeScreenState extends State<HomeScreen>
               ),
             ),
           ]),
+        ]),
+      ),
+    );
+  }
+
+  Widget _buildWordEditorButton() {
+    return GestureDetector(
+      onTap: () => WordEditorScreen.open(context),
+      child: Container(
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: const Color(0xFFF0A86B).withValues(alpha: 0.5),
+          borderRadius: BorderRadius.circular(22),
+          border: Border.all(color: Colors.white.withValues(alpha: 0.5), width: 1.5),
+          boxShadow: [BoxShadow(
+              color: Colors.orange.withValues(alpha: 0.1),
+              blurRadius: 10, offset: const Offset(0, 4))],
+        ),
+        child: Row(mainAxisAlignment: MainAxisAlignment.end, children: [
+          Text(S.wordEditor,
+              style: GoogleFonts.cairo(
+                  fontSize: 17, fontWeight: FontWeight.w700, color: Colors.black87)),
+          const Spacer(),
+          Container(
+            width: 52, height: 52,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(14),
+              gradient: const LinearGradient(
+                colors: [Color(0xFF2A5EBF), Color(0xFF4A7FE0)],
+                begin: Alignment.topLeft, end: Alignment.bottomRight,
+              ),
+              boxShadow: [BoxShadow(
+                  color: Colors.blue.withValues(alpha: 0.4),
+                  blurRadius: 10, offset: const Offset(0, 4))],
+            ),
+            child: const Icon(Icons.edit_document, color: Colors.white, size: 28),
+          ),
         ]),
       ),
     );

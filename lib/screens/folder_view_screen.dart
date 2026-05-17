@@ -35,6 +35,8 @@ class FolderViewScreen extends StatefulWidget {
 class _FolderViewScreenState extends State<FolderViewScreen> {
   List<FileSystemEntity> _items = [];
   bool _loading = true;
+  final Set<String> _selected = {};
+  bool get _selectionMode => _selected.isNotEmpty;
 
   @override
   void initState() {
@@ -65,32 +67,62 @@ class _FolderViewScreenState extends State<FolderViewScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Directionality(
-      textDirection: S.textDir,
-      child: Scaffold(
-        backgroundColor: const Color(0xFFF5C88A),
-        appBar: _buildAppBar(),
-        body: _loading
-            ? const Center(
-                child: CircularProgressIndicator(color: Color(0xFFE8904A)))
-            : _items.isEmpty
-                ? _buildEmpty()
-                : _buildList(),
-        floatingActionButton: FileClipboard.hasContent
-            ? FloatingActionButton.extended(
-                onPressed: _paste,
-                backgroundColor: const Color(0xFFE8904A),
-                foregroundColor: Colors.white,
-                icon: const Icon(Icons.content_paste_rounded),
-                label: Text(S.isAr ? 'لصق' : 'Paste',
-                    style: GoogleFonts.cairo()),
-              )
-            : null,
+    return PopScope(
+      canPop: !_selectionMode,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && _selectionMode) _clearSelection();
+      },
+      child: Directionality(
+        textDirection: S.textDir,
+        child: Scaffold(
+          backgroundColor: const Color(0xFFF5C88A),
+          appBar: _buildAppBar(),
+          body: _loading
+              ? const Center(
+                  child: CircularProgressIndicator(color: Color(0xFFE8904A)))
+              : _items.isEmpty
+                  ? _buildEmpty()
+                  : _buildList(),
+          floatingActionButton: !_selectionMode && FileClipboard.hasContent
+              ? FloatingActionButton.extended(
+                  onPressed: _paste,
+                  backgroundColor: const Color(0xFFE8904A),
+                  foregroundColor: Colors.white,
+                  icon: const Icon(Icons.content_paste_rounded),
+                  label: Text(S.isAr ? 'لصق' : 'Paste',
+                      style: GoogleFonts.cairo()),
+                )
+              : null,
+          bottomNavigationBar:
+              _selectionMode ? _buildSelectionBar() : null,
+        ),
       ),
     );
   }
 
-  PreferredSizeWidget _buildAppBar() => AppBar(
+  PreferredSizeWidget _buildAppBar() {
+    if (_selectionMode) {
+      return AppBar(
+        backgroundColor: const Color(0xFFE8904A),
+        foregroundColor: Colors.white,
+        leading: IconButton(
+          icon: const Icon(Icons.close_rounded),
+          onPressed: _clearSelection,
+        ),
+        title: Text(
+          S.isAr ? '${_selected.length} محدد' : '${_selected.length} selected',
+          style: GoogleFonts.cairo(fontWeight: FontWeight.w700),
+        ),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.select_all_rounded),
+            onPressed: _selectAll,
+            tooltip: S.isAr ? 'تحديد الكل' : 'Select all',
+          ),
+        ],
+      );
+    }
+    return AppBar(
         backgroundColor: const Color(0xFFE8904A),
         foregroundColor: Colors.white,
         title: Text(widget.title,
@@ -131,6 +163,7 @@ class _FolderViewScreenState extends State<FolderViewScreen> {
           ),
         ],
       );
+  }
 
   Widget _buildEmpty() => Center(
         child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
@@ -161,25 +194,61 @@ class _FolderViewScreenState extends State<FolderViewScreen> {
       );
 
   Widget _buildItem(FileSystemEntity entity) {
-    final name  = p.basename(entity.path);
-    final isDir = entity is Directory;
+    final name       = p.basename(entity.path);
+    final isDir      = entity is Directory;
+    final isSelected = _selected.contains(entity.path);
 
     return GestureDetector(
-      onTap: () => _onTap(entity),
-      onLongPress: () => _showMenu(entity),
-      child: Container(
+      onTap: () {
+        if (_selectionMode) {
+          _toggleSelect(entity);
+        } else {
+          _onTap(entity);
+        }
+      },
+      onLongPress: () => _toggleSelect(entity),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 150),
         margin: const EdgeInsets.only(bottom: 8),
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
         decoration: BoxDecoration(
-          color: Colors.white.withValues(alpha: 0.78),
+          color: isSelected
+              ? const Color(0xFFE8904A).withValues(alpha: 0.13)
+              : Colors.white.withValues(alpha: 0.78),
           borderRadius: BorderRadius.circular(14),
+          border: isSelected
+              ? Border.all(color: const Color(0xFFE8904A), width: 1.5)
+              : null,
           boxShadow: [BoxShadow(
               color: Colors.orange.withValues(alpha: 0.08),
               blurRadius: 6, offset: const Offset(0, 3))],
         ),
         child: Row(children: [
-          _entityIcon(entity, 44),
-          const SizedBox(width: 12),
+          // Checkbox in selection mode
+          if (_selectionMode)
+            AnimatedContainer(
+              duration: const Duration(milliseconds: 150),
+              width: 24, height: 24,
+              margin: const EdgeInsets.only(left: 4, right: 10),
+              decoration: BoxDecoration(
+                color: isSelected
+                    ? const Color(0xFFE8904A)
+                    : Colors.transparent,
+                border: Border.all(
+                  color: isSelected
+                      ? const Color(0xFFE8904A)
+                      : Colors.black38,
+                  width: 2,
+                ),
+                borderRadius: BorderRadius.circular(6),
+              ),
+              child: isSelected
+                  ? const Icon(Icons.check_rounded,
+                      color: Colors.white, size: 16)
+                  : null,
+            ),
+          _entityIcon(entity, 42),
+          const SizedBox(width: 10),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -199,13 +268,25 @@ class _FolderViewScreenState extends State<FolderViewScreen> {
               ],
             ),
           ),
-          GestureDetector(
-            onTap: () => _showMenu(entity),
-            child: const Padding(
-              padding: EdgeInsets.all(4),
-              child: Icon(Icons.more_vert_rounded, color: Colors.black38, size: 20),
-            ),
-          ),
+          if (!_selectionMode)
+            Row(mainAxisSize: MainAxisSize.min, children: [
+              GestureDetector(
+                onTap: () => _delete(entity),
+                child: const Padding(
+                  padding: EdgeInsets.all(4),
+                  child: Icon(Icons.delete_outline_rounded,
+                      color: Colors.red, size: 20),
+                ),
+              ),
+              GestureDetector(
+                onTap: () => _showMenu(entity),
+                child: const Padding(
+                  padding: EdgeInsets.all(4),
+                  child: Icon(Icons.more_vert_rounded,
+                      color: Colors.black38, size: 20),
+                ),
+              ),
+            ]),
         ]),
       ),
     );
@@ -465,6 +546,125 @@ class _FolderViewScreenState extends State<FolderViewScreen> {
         ? (S.isAr ? 'تم فك الضغط في: $name' : 'Extracted to: $name')
         : (S.isAr ? 'فشل فك الضغط' : 'Extraction failed'));
   }
+
+  // ── Selection ─────────────────────────────────────────────────────────────
+
+  void _toggleSelect(FileSystemEntity entity) {
+    setState(() {
+      if (_selected.contains(entity.path)) {
+        _selected.remove(entity.path);
+      } else {
+        _selected.add(entity.path);
+      }
+    });
+  }
+
+  void _selectAll() =>
+      setState(() => _selected.addAll(_items.map((e) => e.path)));
+
+  void _clearSelection() => setState(() => _selected.clear());
+
+  void _copySelected() {
+    final items = _items.where((e) => _selected.contains(e.path)).toList();
+    FileClipboard.copy(items);
+    _clearSelection();
+    _snack(S.isAr ? 'تم نسخ ${items.length} عناصر' : 'Copied ${items.length} items');
+  }
+
+  void _cutSelected() {
+    final items = _items.where((e) => _selected.contains(e.path)).toList();
+    FileClipboard.cut(items);
+    _clearSelection();
+    _snack(S.isAr ? 'تم قص ${items.length} عناصر' : 'Cut ${items.length} items');
+  }
+
+  Future<void> _deleteSelected() async {
+    final count = _selected.length;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (_) => AlertDialog(
+        title: Text(
+          S.isAr ? 'حذف $count عنصر؟' : 'Delete $count items?',
+          style: GoogleFonts.cairo(),
+        ),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: Text(S.cancel, style: GoogleFonts.cairo())),
+          TextButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: Text(S.delete,
+                  style: GoogleFonts.cairo(color: Colors.red))),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    final items = _items.where((e) => _selected.contains(e.path)).toList();
+    for (final e in items) await FileOpsService.delete(e);
+    _clearSelection();
+    _load();
+  }
+
+  Future<void> _moveSelected() async {
+    final dest = await _pickFolder();
+    if (dest == null) return;
+    final items = _items.where((e) => _selected.contains(e.path)).toList();
+    for (final e in items) await FileOpsService.move(e, dest);
+    _clearSelection();
+    _load();
+    _snack(S.isAr ? 'تم النقل' : 'Moved');
+  }
+
+  Future<void> _shareSelected() async {
+    final xFiles = _items
+        .where((e) => _selected.contains(e.path) && e is File)
+        .map((e) => XFile(e.path))
+        .toList();
+    if (xFiles.isEmpty) return;
+    await Share.shareXFiles(xFiles);
+  }
+
+  Widget _buildSelectionBar() => Container(
+        color: const Color(0xFFE8904A),
+        child: SafeArea(
+          top: false,
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+            children: [
+              _selBtn(Icons.copy_rounded,
+                  S.isAr ? 'نسخ' : 'Copy', _copySelected),
+              _selBtn(Icons.content_cut_rounded,
+                  S.isAr ? 'قص' : 'Cut', _cutSelected),
+              _selBtn(Icons.drive_file_move_rounded,
+                  S.isAr ? 'نقل' : 'Move', _moveSelected),
+              _selBtn(Icons.share_rounded,
+                  S.isAr ? 'مشاركة' : 'Share', _shareSelected),
+              _selBtn(Icons.delete_outline_rounded,
+                  S.isAr ? 'حذف' : 'Delete', _deleteSelected,
+                  color: Colors.red.shade200),
+            ],
+          ),
+        ),
+      );
+
+  Widget _selBtn(IconData icon, String label, VoidCallback onTap,
+          {Color? color}) =>
+      InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(10),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Icon(icon, color: color ?? Colors.white, size: 22),
+            const SizedBox(height: 3),
+            Text(label,
+                style: GoogleFonts.cairo(
+                    fontSize: 10,
+                    color: color ?? Colors.white,
+                    fontWeight: FontWeight.w600)),
+          ]),
+        ),
+      );
 
   void _handleMenu(String value) {
     if (value == 'compress') _compressAll();

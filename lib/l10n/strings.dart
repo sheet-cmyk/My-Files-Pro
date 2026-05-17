@@ -29,7 +29,23 @@ class S {
   static String get photosDocuments => isAr ? 'مستندات وصور'                 : 'Photos & Docs';
   static String get imagesToPdf    => isAr ? 'تحويل الصور إلى PDF'           : 'Images to PDF';
   static String get mergePdf       => isAr ? 'دمج ملفات PDF'                 : 'Merge PDF Files';
-  static String get wordToPdf      => isAr ? 'تحويل الورد إلى PDF'           : 'Word to PDF';
+  static String get wordEditor      => isAr ? 'تعديل ملفات وورد'              : 'Edit Word Files';
+
+  // ── Word Editor ───────────────────────────────────────────────────────────────
+  static String get wordEditorTitle     => isAr ? 'مستند جديد'                 : 'New Document';
+  static String get wordEditorOpen      => isAr ? 'فتح ملف وورد'               : 'Open Word File';
+  static String get wordEditorSave      => isAr ? 'حفظ'                        : 'Save';
+  static String get wordEditorSaveAs    => isAr ? 'حفظ باسم...'                : 'Save As...';
+  static String get wordEditorExportPdf => isAr ? 'تصدير PDF'                  : 'Export as PDF';
+  static String get wordEditorInsertImg => isAr ? 'إدراج صورة'                 : 'Insert Image';
+  static String get wordEditorSuggest   => isAr ? 'اقتراحات ذكية'              : 'Smart Tips';
+  static String get wordEditorFileName  => isAr ? 'اسم الملف'                  : 'File Name';
+  static String get wordEditorPlaceholder => isAr ? 'ابدأ الكتابة هنا...'      : 'Start typing here...';
+  static String get wordEditorWords     => isAr ? 'الكلمات'                    : 'Words';
+  static String get wordEditorSavedOk   => isAr ? 'تم الحفظ بنجاح ✓'          : 'Saved successfully ✓';
+  static String get wordEditorNoSuggestions => isAr ? 'النص رائع! لا اقتراحات.' : 'Looks great! No suggestions.';
+  static String get wordEditorNew       => isAr ? 'مستند جديد'                 : 'New Document';
+  static String get wordEditorShare     => isAr ? 'مشاركة'                     : 'Share';
   static String get imagesUnit     => isAr ? 'صورة'                          : 'images';
   static String get documentsUnit  => isAr ? 'مستند'                         : 'docs';
 
