@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../services/storage_service.dart';
 import '../l10n/strings.dart';
-import 'folder_detail_screen.dart';
+import 'folder_view_screen.dart';
 
 class FoldersScreen extends StatefulWidget {
   const FoldersScreen({super.key});
@@ -163,9 +163,10 @@ class _FoldersScreenState extends State<FoldersScreen> {
                                   await Navigator.push(
                                     context,
                                     MaterialPageRoute(
-                                      builder: (_) => FolderDetailScreen(
-                                        folderPath: dir.path,
-                                        folderName: name,
+                                      builder: (_) => FolderViewScreen(
+                                        directory: dir,
+                                        title: name,
+                                        isRoot: true,
                                       ),
                                     ),
                                   );

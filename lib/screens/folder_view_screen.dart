@@ -8,6 +8,7 @@ import 'package:share_plus/share_plus.dart';
 import '../l10n/strings.dart';
 import '../services/app_files_service.dart';
 import '../services/archive_service.dart';
+import '../services/favorites_service.dart';
 import '../services/file_ops_service.dart';
 import 'archive_viewer_screen.dart';
 import 'pdf_viewer_screen.dart';
@@ -253,18 +254,22 @@ class _FolderViewScreenState extends State<FolderViewScreen> {
 
   // ── Context menu ──────────────────────────────────────────────────────────
 
-  void _showMenu(FileSystemEntity entity) {
+  void _showMenu(FileSystemEntity entity) async {
     final name = p.basename(entity.path);
     final file = entity is File ? entity : null;
+    final isFav = file != null && await FavoritesService.isFavorite(file);
+    if (!mounted) return;
 
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
+      constraints: BoxConstraints(
+          maxHeight: MediaQuery.of(context).size.height * 0.82),
       shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(top: Radius.circular(22))),
       builder: (_) => Directionality(
         textDirection: S.textDir,
-        child: Padding(
+        child: SingleChildScrollView(
           padding: const EdgeInsets.symmetric(vertical: 8),
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             Container(
@@ -295,6 +300,26 @@ class _FolderViewScreenState extends State<FolderViewScreen> {
                     Navigator.pop(context);
                     Share.shareXFiles([XFile(file.path)]);
                   }),
+              ListTile(
+                leading: Icon(
+                  isFav ? Icons.star_rounded : Icons.star_outline_rounded,
+                  color: Colors.amber, size: 22,
+                ),
+                title: Text(
+                  isFav
+                      ? (S.isAr ? 'إزالة من المفضلة' : 'Remove from favorites')
+                      : (S.isAr ? 'إضافة للمفضلة' : 'Add to favorites'),
+                  style: GoogleFonts.cairo(fontSize: 14),
+                ),
+                dense: true,
+                onTap: () async {
+                  Navigator.pop(context);
+                  await FavoritesService.toggle(file);
+                  _snack(isFav
+                      ? (S.isAr ? 'تم الإزالة من المفضلة' : 'Removed from favorites')
+                      : (S.isAr ? 'تمت الإضافة للمفضلة' : 'Added to favorites'));
+                },
+              ),
             ],
             _menuTile(Icons.copy_rounded,
                 S.isAr ? 'نسخ' : 'Copy',
@@ -327,6 +352,12 @@ class _FolderViewScreenState extends State<FolderViewScreen> {
                   S.isAr ? 'ضغط' : 'Compress to ZIP',
                   const Color(0xFF7B4FDB),
                   () { Navigator.pop(context); _compressFile(file); }),
+            if (file != null &&
+                AppFilesService.typeOf(file) == AppFileType.archive)
+              _menuTile(Icons.folder_zip_rounded,
+                  S.isAr ? 'فك الضغط' : 'Extract',
+                  const Color(0xFF00897B),
+                  () { Navigator.pop(context); _extractFile(file); }),
             _menuTile(Icons.delete_outline_rounded,
                 S.isAr ? 'حذف' : 'Delete',
                 Colors.red,
@@ -423,6 +454,16 @@ class _FolderViewScreenState extends State<FolderViewScreen> {
     _snack(zip != null
         ? (S.isAr ? 'تم الضغط: $name.zip' : 'Compressed: $name.zip')
         : (S.isAr ? 'فشل الضغط' : 'Compression failed'));
+  }
+
+  Future<void> _extractFile(File file) async {
+    final name = p.basenameWithoutExtension(file.path);
+    final dest = Directory(p.join(widget.directory.path, name));
+    final ok   = await ArchiveService.extractZip(file, dest);
+    _load();
+    _snack(ok
+        ? (S.isAr ? 'تم فك الضغط في: $name' : 'Extracted to: $name')
+        : (S.isAr ? 'فشل فك الضغط' : 'Extraction failed'));
   }
 
   void _handleMenu(String value) {

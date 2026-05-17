@@ -4,7 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'screens/home_screen.dart';
-import 'screens/files_manager_screen.dart';
+import 'screens/folders_screen.dart';
 import 'screens/camera_screen.dart';
 import 'screens/lock_screen.dart';
 import 'services/storage_service.dart';
@@ -98,7 +98,7 @@ class _MainNavigationScreenState extends State<MainNavigationScreen>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _screens = [HomeScreen(), FilesManagerScreen(), _FavoritesPlaceholder()];
+    _screens = [HomeScreen(), FoldersScreen()];
     WidgetsBinding.instance.addPostFrameCallback((_) => _checkLock());
     LocaleService.notifier.addListener(_rebuild);
   }
@@ -138,11 +138,7 @@ class _MainNavigationScreenState extends State<MainNavigationScreen>
     Overlay.of(context).insert(_lockEntry!);
   }
 
-  int get _stackIndex {
-    if (_navIndex == 3) return 2;
-    if (_navIndex < 2) return _navIndex;
-    return 0;
-  }
+  int get _stackIndex => _navIndex < 2 ? _navIndex : 0;
 
   void _onTabTapped(int index) {
     if (index == 2) {
@@ -199,35 +195,9 @@ class _MainNavigationScreenState extends State<MainNavigationScreen>
             BottomNavigationBarItem(
                 icon: const Icon(Icons.document_scanner_rounded),
                 label: S.navCamera),
-            BottomNavigationBarItem(
-                icon: const Icon(Icons.star_rounded), label: S.navFavorites),
           ],
         ),
       ),
-    );
-  }
-}
-
-// ─── Favorites placeholder ────────────────────────────────────────────────────
-
-class _FavoritesPlaceholder extends StatelessWidget {
-  const _FavoritesPlaceholder();
-
-  @override
-  Widget build(BuildContext context) {
-    return Center(
-      child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-        const Text('⭐', style: TextStyle(fontSize: 64)),
-        const SizedBox(height: 16),
-        Text(S.favoritesTitle,
-            style: GoogleFonts.cairo(
-                fontSize: 22,
-                fontWeight: FontWeight.w700,
-                color: Colors.black54)),
-        const SizedBox(height: 8),
-        Text(S.comingSoon,
-            style: GoogleFonts.cairo(fontSize: 15, color: Colors.black38)),
-      ]),
     );
   }
 }

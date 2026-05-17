@@ -25,7 +25,7 @@ class FileClipboard {
     for (final item in _items) {
       await _pasteOne(item, dest, move: _isCut);
     }
-    if (_isCut) _items.clear();
+    _items.clear();
   }
 
   static Future<void> _pasteOne(

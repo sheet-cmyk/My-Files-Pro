@@ -4,6 +4,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:android_intent_plus/android_intent.dart';
 import 'app_files_screen.dart';
+import 'favorites_screen.dart';
 import 'pdf_editor_screen.dart';
 import 'settings_overlay.dart';
 import '../l10n/strings.dart';
@@ -21,6 +22,8 @@ class _HomeScreenState extends State<HomeScreen>
     with TickerProviderStateMixin {
   late AnimationController _controller;
   late AnimationController _ecgController;
+  late AnimationController _heartController;
+  late Animation<double>   _heartBeat;
   late List<Animation<double>> _cardAnimations;
 
   static const _channel = MethodChannel('com.example.file_manager_app/storage');
@@ -54,6 +57,31 @@ class _HomeScreenState extends State<HomeScreen>
       duration: const Duration(seconds: 2),
       vsync: this,
     )..repeat();
+    _heartController = AnimationController(
+      duration: const Duration(milliseconds: 1000),
+      vsync: this,
+    )..repeat();
+    _heartBeat = TweenSequence<double>([
+      TweenSequenceItem(
+          tween: Tween(begin: 1.0, end: 1.26)
+              .chain(CurveTween(curve: Curves.easeOut)),
+          weight: 10),
+      TweenSequenceItem(
+          tween: Tween(begin: 1.26, end: 0.96)
+              .chain(CurveTween(curve: Curves.easeIn)),
+          weight: 10),
+      TweenSequenceItem(
+          tween: Tween(begin: 0.96, end: 1.13)
+              .chain(CurveTween(curve: Curves.easeOut)),
+          weight: 9),
+      TweenSequenceItem(
+          tween: Tween(begin: 1.13, end: 1.0)
+              .chain(CurveTween(curve: Curves.easeIn)),
+          weight: 9),
+      TweenSequenceItem(
+          tween: Tween(begin: 1.0, end: 1.0),
+          weight: 62),
+    ]).animate(_heartController);
     _cardAnimations = List.generate(5, (i) {
       return Tween<double>(begin: 0, end: 1).animate(
         CurvedAnimation(
@@ -138,6 +166,7 @@ class _HomeScreenState extends State<HomeScreen>
     _settingsEntry = null;
     _controller.dispose();
     _ecgController.dispose();
+    _heartController.dispose();
     super.dispose();
   }
 
@@ -267,19 +296,7 @@ class _HomeScreenState extends State<HomeScreen>
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
-        Container(
-          width: 50, height: 50,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            gradient: const LinearGradient(
-              colors: [Color(0xFF7B4FDB), Color(0xFF4A90D9)],
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-            ),
-            border: Border.all(color: Colors.white, width: 2),
-          ),
-          child: const Icon(Icons.person_rounded, color: Colors.white, size: 28),
-        ),
+        _buildHeartButton(),
         Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
           Row(children: [
             const Text('👋', style: TextStyle(fontSize: 22)),
@@ -332,6 +349,46 @@ class _HomeScreenState extends State<HomeScreen>
   }
 
   // ── Icon builders ─────────────────────────────────────────────────────────
+
+  // ── Heart / Favorites button ──────────────────────────────────────────────
+
+  Widget _buildHeartButton() {
+    return GestureDetector(
+      onTap: () => Navigator.push(
+        context,
+        MaterialPageRoute(builder: (_) => const FavoritesScreen()),
+      ),
+      child: AnimatedBuilder(
+        animation: _heartController,
+        builder: (_, __) {
+          final scale = _heartBeat.value;
+          final glow  = ((scale - 1.0) / 0.26).clamp(0.0, 1.0);
+          return Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Transform.scale(
+                scale: scale,
+                child: CustomPaint(
+                  size: const Size(46, 42),
+                  painter: _HeartPainter(glow: glow),
+                ),
+              ),
+              const SizedBox(height: 3),
+              ClipRect(
+                child: CustomPaint(
+                  size: const Size(54, 13),
+                  painter: _EcgPainter(
+                    progress: _heartController.value,
+                    color: const Color(0xFFE53935),
+                  ),
+                ),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
 
   Widget _buildDriveIcon() => CustomPaint(
         size: const Size(36, 32),
@@ -659,6 +716,80 @@ class _DriveLogoPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_) => false;
+}
+
+// ── Romantic heart painter ────────────────────────────────────────────────────
+
+class _HeartPainter extends CustomPainter {
+  final double glow; // 0.0 → 1.0
+
+  const _HeartPainter({required this.glow});
+
+  Path _heartPath(double w, double h) {
+    final p = Path();
+    p.moveTo(w * 0.5, h * 0.28);
+    p.cubicTo(w * 0.5, h * 0.07, w * 0.02, h * 0.07, w * 0.02, h * 0.37);
+    p.cubicTo(w * 0.02, h * 0.63, w * 0.5,  h * 0.85, w * 0.5,  h * 0.97);
+    p.cubicTo(w * 0.5,  h * 0.85, w * 0.98, h * 0.63, w * 0.98, h * 0.37);
+    p.cubicTo(w * 0.98, h * 0.07, w * 0.5,  h * 0.07, w * 0.5,  h * 0.28);
+    p.close();
+    return p;
+  }
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width;
+    final h = size.height;
+    final path = _heartPath(w, h);
+
+    // Outer glow
+    if (glow > 0) {
+      canvas.drawShadow(
+          path, const Color(0xFFFF1744), 10.0 * glow, false);
+    }
+
+    // Gradient fill (radial: bright top-left → dark bottom-right)
+    final gradient = LinearGradient(
+      begin: Alignment.topLeft,
+      end: Alignment.bottomRight,
+      colors: const [
+        Color(0xFFFF8FAB),
+        Color(0xFFE91E63),
+        Color(0xFFB71C1C),
+      ],
+      stops: const [0.0, 0.48, 1.0],
+    );
+    canvas.drawPath(
+      path,
+      Paint()
+        ..shader = gradient.createShader(Rect.fromLTWH(0, 0, w, h))
+        ..style   = PaintingStyle.fill,
+    );
+
+    // Subtle dark border
+    canvas.drawPath(
+      path,
+      Paint()
+        ..color       = const Color(0xFF880E4F).withValues(alpha: 0.35)
+        ..style       = PaintingStyle.stroke
+        ..strokeWidth = 0.8,
+    );
+
+    // 3-D highlight: soft white ellipse on upper-left lobe
+    canvas.drawOval(
+      Rect.fromCenter(
+        center: Offset(w * 0.31, h * 0.30),
+        width:  w * 0.19,
+        height: h * 0.14,
+      ),
+      Paint()
+        ..color      = Colors.white.withValues(alpha: 0.42)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 2.5),
+    );
+  }
+
+  @override
+  bool shouldRepaint(_HeartPainter old) => old.glow != glow;
 }
 
 // ── ECG / Heartbeat painter ───────────────────────────────────────────────────

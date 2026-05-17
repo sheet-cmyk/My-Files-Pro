@@ -6,6 +6,7 @@ import 'package:path/path.dart' as p;
 import 'package:share_plus/share_plus.dart';
 import '../l10n/strings.dart';
 import '../services/app_files_service.dart';
+import '../services/favorites_service.dart';
 import '../services/file_ops_service.dart';
 import 'archive_viewer_screen.dart';
 import 'pdf_viewer_screen.dart';
@@ -342,15 +343,20 @@ class _AppFilesScreenState extends State<AppFilesScreen>
 
   // ── Context menu ──────────────────────────────────────────────────────────
 
-  void _showMenu(File file) {
+  void _showMenu(File file) async {
+    final isFav = await FavoritesService.isFavorite(file);
+    if (!mounted) return;
     final name = p.basename(file.path);
     showModalBottomSheet(
       context: context,
+      isScrollControlled: true,
+      constraints: BoxConstraints(
+          maxHeight: MediaQuery.of(context).size.height * 0.75),
       shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(top: Radius.circular(22))),
       builder: (_) => Directionality(
         textDirection: S.textDir,
-        child: Padding(
+        child: SingleChildScrollView(
           padding: const EdgeInsets.symmetric(vertical: 8),
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             Container(
@@ -379,6 +385,33 @@ class _AppFilesScreenState extends State<AppFilesScreen>
               onTap: () {
                 Navigator.pop(context);
                 Share.shareXFiles([XFile(file.path)]);
+              },
+            ),
+            ListTile(
+              leading: Icon(
+                isFav ? Icons.star_rounded : Icons.star_outline_rounded,
+                color: Colors.amber,
+              ),
+              title: Text(
+                isFav
+                    ? (S.isAr ? 'إزالة من المفضلة' : 'Remove from favorites')
+                    : (S.isAr ? 'إضافة للمفضلة' : 'Add to favorites'),
+                style: GoogleFonts.cairo(),
+              ),
+              onTap: () async {
+                Navigator.pop(context);
+                await FavoritesService.toggle(file);
+                if (mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                    content: Text(
+                      isFav
+                          ? (S.isAr ? 'تم الإزالة من المفضلة' : 'Removed from favorites')
+                          : (S.isAr ? 'تمت الإضافة للمفضلة' : 'Added to favorites'),
+                      style: GoogleFonts.cairo(),
+                    ),
+                    duration: const Duration(seconds: 1),
+                  ));
+                }
               },
             ),
             ListTile(
