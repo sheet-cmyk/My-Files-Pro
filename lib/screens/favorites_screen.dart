@@ -3,8 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:open_file/open_file.dart';
 import 'package:path/path.dart' as p;
-import 'package:share_plus/share_plus.dart';
 import '../l10n/strings.dart';
+import '../services/mega_share_service.dart';
 import '../services/app_files_service.dart';
 import '../services/favorites_service.dart';
 import 'archive_viewer_screen.dart';
@@ -189,7 +189,7 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
                   style: GoogleFonts.cairo()),
               onTap: () {
                 Navigator.pop(context);
-                Share.shareXFiles([XFile(file.path)]);
+                MegaShareHelper.shareFile(context, file.path);
               },
             ),
             ListTile(

@@ -1,4 +1,3 @@
-import 'dart:io';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -9,6 +8,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:image_picker/image_picker.dart';
 import 'screens/home_screen.dart';
 import 'screens/folders_screen.dart';
+import 'screens/alarm_screen.dart';
 import 'screens/camera_screen.dart';
 import 'screens/lock_screen.dart';
 import 'services/storage_service.dart';
@@ -193,105 +193,7 @@ class _MainNavigationScreenState extends State<MainNavigationScreen>
     final XFile? photo =
         await _picker.pickImage(source: ImageSource.camera, imageQuality: 95);
     if (photo == null || !mounted) return;
-    await _showSavePhotoDialog(photo);
-  }
-
-  Future<void> _showSavePhotoDialog(XFile photo) async {
-    final folders = await StorageService.getFolders();
-    if (!mounted) return;
-
-    Directory? chosen;
-    String? pickedPath;
-
-    await showDialog(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setLocal) => Directionality(
-          textDirection: S.textDir,
-          child: AlertDialog(
-            shape:
-                RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
-            backgroundColor: const Color(0xFFF5C88A),
-            title: Text(S.saveInFolder,
-                style: GoogleFonts.cairo(fontWeight: FontWeight.w800)),
-            content: SizedBox(
-              width: double.maxFinite,
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxHeight: 300),
-                child: ListView(
-                  shrinkWrap: true,
-                  children: folders.map((dir) {
-                    final name = StorageService.basename(dir.path);
-                    final emoji = StorageService.folderEmojis[name] ?? '📁';
-                    final sel = pickedPath == dir.path;
-                    return GestureDetector(
-                      onTap: () {
-                        chosen = dir;
-                        setLocal(() => pickedPath = dir.path);
-                      },
-                      child: Container(
-                        margin: const EdgeInsets.only(bottom: 5),
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 12, vertical: 10),
-                        decoration: BoxDecoration(
-                          color: sel
-                              ? const Color(0xFF1565C0)
-                              : Colors.white.withValues(alpha: 0.55),
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: Row(children: [
-                          Text(emoji, style: const TextStyle(fontSize: 18)),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Text(name,
-                                style: GoogleFonts.cairo(
-                                    fontWeight: FontWeight.w700,
-                                    color: sel
-                                        ? Colors.white
-                                        : Colors.black87)),
-                          ),
-                          if (sel)
-                            const Icon(Icons.check_rounded,
-                                color: Colors.white, size: 18),
-                        ]),
-                      ),
-                    );
-                  }).toList(),
-                ),
-              ),
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(ctx),
-                child: Text(S.cancel,
-                    style: GoogleFonts.cairo(color: Colors.black54)),
-              ),
-              ElevatedButton(
-                onPressed: chosen == null ? null : () => Navigator.pop(ctx),
-                style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF1565C0)),
-                child: Text(S.save,
-                    style: GoogleFonts.cairo(
-                        color: Colors.white, fontWeight: FontWeight.w700)),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-
-    if (chosen != null) {
-      final bytes = await File(photo.path).readAsBytes();
-      final name = StorageService.generateName('Photo', 'jpg');
-      await StorageService.saveBytes(chosen!.path, name, bytes);
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-          content: Text('${S.savedSuccess} ${S.inFolder} ${StorageService.basename(chosen!.path)}',
-              style: GoogleFonts.cairo()),
-          backgroundColor: const Color(0xFF1565C0),
-        ));
-      }
-    }
+    await AlarmScreen.newAlarmWithImage(context, photo.path);
   }
 
   @override

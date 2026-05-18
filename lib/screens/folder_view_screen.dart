@@ -4,13 +4,15 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:open_file/open_file.dart';
 import 'package:path/path.dart' as p;
-import 'package:share_plus/share_plus.dart';
 import '../l10n/strings.dart';
+import '../services/mega_share_service.dart';
 import '../services/app_files_service.dart';
 import '../services/archive_service.dart';
 import '../services/favorites_service.dart';
 import '../services/file_ops_service.dart';
+import '../services/storage_service.dart';
 import 'archive_viewer_screen.dart';
+import 'cloud_folder_screen.dart';
 import 'pdf_viewer_screen.dart';
 import 'txt_editor_screen.dart';
 
@@ -379,7 +381,7 @@ class _FolderViewScreenState extends State<FolderViewScreen> {
                   const Color(0xFF4A90D9),
                   () {
                     Navigator.pop(context);
-                    Share.shareXFiles([XFile(file.path)]);
+                    MegaShareHelper.shareFile(context, file.path);
                   }),
               ListTile(
                 leading: Icon(
@@ -519,12 +521,24 @@ class _FolderViewScreenState extends State<FolderViewScreen> {
     _load();
   }
 
+  CloudFolderType? _cloudTypeOf(Directory dir) {
+    final name = p.basename(dir.path);
+    if (name == 'Google Drive') return CloudFolderType.drive;
+    if (name == 'MEGA') return CloudFolderType.mega;
+    return null;
+  }
+
   Future<void> _moveEntity(FileSystemEntity entity) async {
     final dest = await _pickFolder();
     if (dest == null) return;
     await FileOpsService.move(entity, dest);
     _load();
     _snack(S.isAr ? 'تم النقل' : 'Moved');
+    final ct = _cloudTypeOf(dest);
+    if (ct != null && entity is File) {
+      final moved = File(p.join(dest.path, p.basename(entity.path)));
+      CloudFolderScreen.uploadFile(ct, moved);
+    }
   }
 
   Future<void> _compressFile(File file) async {
@@ -609,19 +623,26 @@ class _FolderViewScreenState extends State<FolderViewScreen> {
     final dest = await _pickFolder();
     if (dest == null) return;
     final items = _items.where((e) => _selected.contains(e.path)).toList();
-    for (final e in items) await FileOpsService.move(e, dest);
+    final ct = _cloudTypeOf(dest);
+    for (final e in items) {
+      await FileOpsService.move(e, dest);
+      if (ct != null && e is File) {
+        final moved = File(p.join(dest.path, p.basename(e.path)));
+        CloudFolderScreen.uploadFile(ct, moved);
+      }
+    }
     _clearSelection();
     _load();
     _snack(S.isAr ? 'تم النقل' : 'Moved');
   }
 
   Future<void> _shareSelected() async {
-    final xFiles = _items
+    final paths = _items
         .where((e) => _selected.contains(e.path) && e is File)
-        .map((e) => XFile(e.path))
+        .map((e) => e.path)
         .toList();
-    if (xFiles.isEmpty) return;
-    await Share.shareXFiles(xFiles);
+    if (paths.isEmpty) return;
+    await MegaShareHelper.showShareSheet(context, paths);
   }
 
   Widget _buildSelectionBar() => Container(
@@ -846,6 +867,7 @@ class _FolderPickerList extends StatefulWidget {
 
 class _FolderPickerListState extends State<_FolderPickerList> {
   List<({String key, Directory dir})> _cats = [];
+  List<({CloudFolderType type, Directory dir})> _clouds = [];
   bool _loading = true;
 
   @override
@@ -856,7 +878,14 @@ class _FolderPickerListState extends State<_FolderPickerList> {
 
   Future<void> _load() async {
     final cats = await AppFilesService.getCategoryDirs();
-    if (mounted) setState(() { _cats = cats; _loading = false; });
+    final root = await StorageService.getRootDir();
+    final clouds = <({CloudFolderType type, Directory dir})>[];
+    for (final t in CloudFolderType.values) {
+      final d = Directory('${root.path}/${t.dirName}');
+      if (!d.existsSync()) await d.create(recursive: true);
+      clouds.add((type: t, dir: d));
+    }
+    if (mounted) setState(() { _cats = cats; _clouds = clouds; _loading = false; });
   }
 
   @override
@@ -866,9 +895,17 @@ class _FolderPickerListState extends State<_FolderPickerList> {
     }
     return ListView(
       children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 10, 16, 4),
+          child: Text(S.isAr ? 'حافظات السحابة' : 'Cloud Folders',
+              style: GoogleFonts.cairo(
+                  fontSize: 11, color: Colors.black45,
+                  fontWeight: FontWeight.w700)),
+        ),
+        for (final c in _clouds) _cloudTile(c.type, c.dir),
+        const Divider(height: 20),
         for (final cat in _cats) ...[
           _catTile(cat.key, cat.dir),
-          // Show subdirectories
           ..._subDirs(cat.dir).map((d) => _subDirTile(d)),
         ],
       ],
@@ -881,6 +918,38 @@ class _FolderPickerListState extends State<_FolderPickerList> {
     } catch (_) {
       return [];
     }
+  }
+
+  Widget _cloudTile(CloudFolderType type, Directory dir) {
+    final isDrive = type == CloudFolderType.drive;
+    final color   = type.color;
+    return ListTile(
+      leading: Container(
+        width: 32, height: 32,
+        decoration: BoxDecoration(
+          color: isDrive ? Colors.transparent : color,
+          shape: BoxShape.circle,
+        ),
+        child: isDrive
+            ? SizedBox(
+                width: 28, height: 28,
+                child: CustomPaint(painter: DriveIconPainter()))
+            : Center(
+                child: Text('M',
+                    style: TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.w900,
+                        fontSize: 17,
+                        height: 1.0))),
+      ),
+      title: Text(type.label,
+          style: GoogleFonts.cairo(fontWeight: FontWeight.w700, color: color)),
+      subtitle: Text(
+        S.isAr ? 'رفع تلقائي عند الفتح' : 'Auto-uploads on open',
+        style: GoogleFonts.cairo(fontSize: 11, color: Colors.black38),
+      ),
+      onTap: () => widget.onPick(dir),
+    );
   }
 
   Widget _catTile(String key, Directory dir) {

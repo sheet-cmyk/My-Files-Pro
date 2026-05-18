@@ -1,6 +1,9 @@
 package com.MyProMaxFiles
 
+import android.content.Intent
+import android.content.pm.PackageManager
 import android.database.Cursor
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Environment
@@ -61,6 +64,46 @@ class MainActivity : FlutterFragmentActivity() {
                             ))
                         } catch (e: Exception) {
                             result.error("MEDIA_ERROR", e.message, null)
+                        }
+                    }
+                    "isAppInstalled" -> {
+                        val pkg = call.argument<String>("package") ?: ""
+                        try {
+                            packageManager.getPackageInfo(pkg, 0)
+                            result.success(true)
+                        } catch (_: PackageManager.NameNotFoundException) {
+                            result.success(false)
+                        }
+                    }
+                    "launchApp" -> {
+                        val pkg = call.argument<String>("package") ?: ""
+                        val intent = packageManager.getLaunchIntentForPackage(pkg)
+                        if (intent != null) {
+                            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            startActivity(intent)
+                            result.success(true)
+                        } else {
+                            result.success(false)
+                        }
+                    }
+                    "shareFileToMega" -> {
+                        val filePath = call.argument<String>("path") ?: ""
+                        try {
+                            val file = java.io.File(filePath)
+                            val uri = androidx.core.content.FileProvider.getUriForFile(
+                                this, "${packageName}.fileprovider", file)
+                            val mimeType = contentResolver.getType(uri) ?: "*/*"
+                            val intent = Intent(Intent.ACTION_SEND).apply {
+                                type = mimeType
+                                putExtra(Intent.EXTRA_STREAM, uri)
+                                setPackage("mega.privacy.android.app")
+                                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            }
+                            startActivity(intent)
+                            result.success(true)
+                        } catch (e: Exception) {
+                            result.success(false)
                         }
                     }
                     else -> result.notImplemented()

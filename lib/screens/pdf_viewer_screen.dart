@@ -2,9 +2,9 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:path/path.dart' as p;
-import 'package:share_plus/share_plus.dart';
 import 'package:syncfusion_flutter_pdfviewer/pdfviewer.dart';
 import '../l10n/strings.dart';
+import '../services/mega_share_service.dart';
 
 class PdfViewerScreen extends StatefulWidget {
   final File file;
@@ -57,8 +57,7 @@ class _PdfViewerScreenState extends State<PdfViewerScreen> {
           IconButton(
             icon: const Icon(Icons.share_rounded),
             onPressed: () =>
-                Share.shareXFiles([XFile(widget.file.path)],
-                    subject: name),
+                MegaShareHelper.shareFile(context, widget.file.path),
             tooltip: S.share,
           ),
           PopupMenuButton<String>(

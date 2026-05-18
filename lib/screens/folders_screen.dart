@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../services/storage_service.dart';
 import '../l10n/strings.dart';
+import 'cloud_folder_screen.dart';
 import 'folder_view_screen.dart';
 
 class FoldersScreen extends StatefulWidget {
@@ -16,6 +17,8 @@ class _FoldersScreenState extends State<FoldersScreen> {
   List<Directory> _folders = [];
   Map<String, int> _fileCounts = {};
   bool _isLoading = true;
+  int _driveCount = 0;
+  int _megaCount  = 0;
 
   @override
   void initState() {
@@ -32,11 +35,30 @@ class _FoldersScreenState extends State<FoldersScreen> {
       final files = await StorageService.getFilesInDir(dir.path);
       counts[dir.path] = files.length;
     }
+
+    // Cloud folder counts
+    final root = await StorageService.getRootDir();
+    int driveC = 0, megaC = 0;
+    try {
+      final driveDir = Directory('${root.path}/Google Drive');
+      if (await driveDir.exists()) {
+        driveC = driveDir.listSync().whereType<File>().length;
+      }
+    } catch (_) {}
+    try {
+      final megaDir = Directory('${root.path}/MEGA');
+      if (await megaDir.exists()) {
+        megaC = megaDir.listSync().whereType<File>().length;
+      }
+    } catch (_) {}
+
     if (mounted) {
       setState(() {
-        _folders = folders;
+        _folders    = folders;
         _fileCounts = counts;
-        _isLoading = false;
+        _driveCount = driveC;
+        _megaCount  = megaC;
+        _isLoading  = false;
       });
     }
   }
@@ -146,9 +168,37 @@ class _FoldersScreenState extends State<FoldersScreen> {
                               crossAxisSpacing: 14,
                               childAspectRatio: 1.1,
                             ),
-                            itemCount: _folders.length,
+                            itemCount: _folders.length + 2,
                             itemBuilder: (context, index) {
-                              final dir = _folders[index];
+                              // First 2 slots → cloud folder cards
+                              if (index == 0) {
+                                return CloudFolderCard(
+                                  type: CloudFolderType.drive,
+                                  fileCount: _driveCount,
+                                  onTap: () async {
+                                    await Navigator.push(context,
+                                        MaterialPageRoute(builder: (_) =>
+                                            const CloudFolderScreen(
+                                                type: CloudFolderType.drive)));
+                                    _load();
+                                  },
+                                );
+                              }
+                              if (index == 1) {
+                                return CloudFolderCard(
+                                  type: CloudFolderType.mega,
+                                  fileCount: _megaCount,
+                                  onTap: () async {
+                                    await Navigator.push(context,
+                                        MaterialPageRoute(builder: (_) =>
+                                            const CloudFolderScreen(
+                                                type: CloudFolderType.mega)));
+                                    _load();
+                                  },
+                                );
+                              }
+                              // Remaining slots → regular folders
+                              final dir = _folders[index - 2];
                               final name =
                                   StorageService.basename(dir.path);
                               final count =

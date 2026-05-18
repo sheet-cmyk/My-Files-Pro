@@ -29,6 +29,31 @@ class AlarmScreen extends StatefulWidget {
   static Future<void> open(BuildContext context) =>
       Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AlarmScreen()));
 
+  /// Opens the alarm editor directly with a pre-attached image (from the camera).
+  static Future<void> newAlarmWithImage(
+      BuildContext context, String imagePath) async {
+    final prefs = await SharedPreferences.getInstance();
+    final use24h = prefs.getBool('alarm_use24h') ?? true;
+    if (!context.mounted) return;
+    final result = await showModalBottomSheet<AlarmModel>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (_) =>
+          _AlarmEditor(use24h: use24h, initialImagePath: imagePath),
+    );
+    if (result == null) return;
+    await AlarmService.add(
+      label: result.label,
+      hour: result.hour,
+      minute: result.minute,
+      imagePath: result.imagePath,
+      reminderMins: result.reminderMins,
+      ringtonePath: result.ringtonePath,
+      vibrate: result.vibrate,
+    );
+  }
+
   @override
   State<AlarmScreen> createState() => _AlarmScreenState();
 }
@@ -160,7 +185,7 @@ class _AlarmScreenState extends State<AlarmScreen> {
         ),
       ),
       actions: [
-        // 12h / 24h toggle
+        // 12h / 24h flip toggle
         GestureDetector(
           onTap: _toggleFormat,
           child: Container(
@@ -170,10 +195,27 @@ class _AlarmScreenState extends State<AlarmScreen> {
               color: Colors.white.withValues(alpha: 0.22),
               borderRadius: BorderRadius.circular(12),
             ),
-            child: Text(
-              _use24h ? '24h' : '12h',
-              style: GoogleFonts.cairo(
-                  fontSize: 13, fontWeight: FontWeight.w800, color: Colors.white),
+            child: AnimatedSwitcher(
+              duration: const Duration(milliseconds: 380),
+              transitionBuilder: (child, anim) {
+                final flip = Tween<double>(begin: math.pi / 2, end: 0.0)
+                    .animate(CurvedAnimation(parent: anim, curve: Curves.easeOutBack));
+                return AnimatedBuilder(
+                  animation: flip,
+                  child: child,
+                  builder: (_, c) => Transform(
+                    transform: Matrix4.rotationY(flip.value),
+                    alignment: Alignment.center,
+                    child: c,
+                  ),
+                );
+              },
+              child: Text(
+                _use24h ? '24h' : '12h',
+                key: ValueKey(_use24h),
+                style: GoogleFonts.cairo(
+                    fontSize: 13, fontWeight: FontWeight.w800, color: Colors.white),
+              ),
             ),
           ),
         ),
@@ -343,7 +385,8 @@ class _AlarmScreenState extends State<AlarmScreen> {
 class _AlarmEditor extends StatefulWidget {
   final AlarmModel? existing;
   final bool use24h;
-  const _AlarmEditor({this.existing, this.use24h = true});
+  final String? initialImagePath;
+  const _AlarmEditor({this.existing, this.use24h = true, this.initialImagePath});
 
   @override
   State<_AlarmEditor> createState() => _AlarmEditorState();
@@ -377,7 +420,7 @@ class _AlarmEditorState extends State<_AlarmEditor> {
     _hour         = e?.hour         ?? TimeOfDay.now().hour;
     _minute       = e?.minute       ?? TimeOfDay.now().minute;
     _reminderMins = e?.reminderMins ?? 0;
-    _imagePath    = e?.imagePath;
+    _imagePath    = e?.imagePath ?? widget.initialImagePath;
     _ringtonePath = e?.ringtonePath ?? 'default';
   }
 

@@ -3,7 +3,6 @@ import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
-import 'package:android_intent_plus/android_intent.dart';
 import 'app_files_screen.dart';
 import 'favorites_screen.dart';
 import 'pdf_editor_screen.dart';
@@ -138,13 +137,9 @@ class _HomeScreenState extends State<HomeScreen>
       'mega':  _kMegaPkg,
     }.entries) {
       try {
-        final intent = AndroidIntent(
-          action: 'android.intent.action.MAIN',
-          package: entry.value,
-          flags: [0x10200000],
-        );
-        final ok = await intent.canResolveActivity();
-        if (mounted) setState(() => _appInstalled[entry.key] = ok ?? false);
+        final ok = await _channel.invokeMethod<bool>(
+            'isAppInstalled', {'package': entry.value}) ?? false;
+        if (mounted) setState(() => _appInstalled[entry.key] = ok);
       } catch (_) {
         if (mounted) setState(() => _appInstalled[entry.key] = false);
       }
@@ -152,24 +147,21 @@ class _HomeScreenState extends State<HomeScreen>
   }
 
   Future<void> _launchApp(String package) async {
-    // Try opening via MAIN+LAUNCHER intent (works when app is installed)
+    // Use PackageManager.getLaunchIntentForPackage — most reliable
     try {
-      await AndroidIntent(
-        action: 'android.intent.action.MAIN',
-        category: 'android.intent.category.LAUNCHER',
-        package: package,
-        flags: [0x10000000], // FLAG_ACTIVITY_NEW_TASK
-      ).launch();
-      return;
+      final launched = await _channel.invokeMethod<bool>(
+              'launchApp', {'package': package}) ?? false;
+      if (launched) return;
     } catch (_) {}
 
-    // Fallback: open Play Store app, then browser
+    // Not installed → Play Store
     final market = Uri.parse('market://details?id=$package');
     if (await canLaunchUrl(market)) {
       await launchUrl(market, mode: LaunchMode.externalApplication);
     } else {
       await launchUrl(
-        Uri.parse('https://play.google.com/store/apps/details?id=$package'),
+        Uri.parse(
+            'https://play.google.com/store/apps/details?id=$package'),
         mode: LaunchMode.externalApplication,
       );
     }
