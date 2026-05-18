@@ -10,9 +10,10 @@ class S {
   static String get appName => isAr ? 'حافظة ذكية' : 'Smart Portfolio';
 
   // ── Navigation ───────────────────────────────────────────────────────────────
-  static String get navHome     => isAr ? 'الرئيسية' : 'Home';
-  static String get navFiles    => isAr ? 'الملفات'  : 'Files';
-  static String get navCamera   => isAr ? 'الكاميرا' : 'Camera';
+  static String get navHome      => isAr ? 'الرئيسية' : 'Home';
+  static String get navFiles     => isAr ? 'الملفات'  : 'Files';
+  static String get navCamera    => isAr ? 'مسح ضوئي' : 'Scanner';
+  static String get navPhoto     => isAr ? 'الكاميرا' : 'Camera';
   static String get navFavorites => isAr ? 'المفضلة'  : 'Favorites';
 
   // ── Home Screen ──────────────────────────────────────────────────────────────
