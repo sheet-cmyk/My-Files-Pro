@@ -101,6 +101,58 @@ async function megaStorageInfo(id) {
   }
 }
 
+// ── List files in Meka ───────────────────────────────────────────────────────
+
+async function megaListFiles(id) {
+  try {
+    if (!_folder) _folder = await _ensureFolder(FOLDER_NAME);
+    const children = _folder.children || [];
+    const files = children
+      .filter(f => !f.directory)
+      .map(f => ({ nodeId: f.nodeId, name: f.name, size: f.size || 0 }));
+    _reply(id, { files });
+  } catch (e) {
+    _reply(id, null, String(e.message || e));
+  }
+}
+
+// ── Download file from MEGA ───────────────────────────────────────────────────
+
+async function megaDownloadFile(id, nodeId) {
+  try {
+    const file = _storage.files[nodeId];
+    if (!file) throw new Error('File not found: ' + nodeId);
+
+    const chunks = [];
+    const stream = file.download();
+
+    await new Promise((resolve, reject) => {
+      stream.on('data', chunk => {
+        chunks.push(chunk instanceof Uint8Array ? chunk : new Uint8Array(chunk));
+      });
+      stream.on('end', resolve);
+      stream.on('error', reject);
+    });
+
+    // Merge chunks
+    const totalSize = chunks.reduce((s, c) => s + c.length, 0);
+    const merged = new Uint8Array(totalSize);
+    let offset = 0;
+    for (const c of chunks) { merged.set(c, offset); offset += c.length; }
+
+    // Convert to base64 in batches to avoid stack overflow
+    let binary = '';
+    const batch = 8192;
+    for (let i = 0; i < merged.length; i += batch) {
+      binary += String.fromCharCode(...merged.subarray(i, i + batch));
+    }
+
+    _reply(id, { base64: btoa(binary), name: file.name });
+  } catch (e) {
+    _reply(id, null, String(e.message || e));
+  }
+}
+
 // ── Logout ───────────────────────────────────────────────────────────────────
 
 function megaLogout(id) {

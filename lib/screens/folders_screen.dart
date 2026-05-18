@@ -29,7 +29,12 @@ class _FoldersScreenState extends State<FoldersScreen> {
   Future<void> _load() async {
     setState(() => _isLoading = true);
     await StorageService.initFolders();
-    final folders = await StorageService.getFolders();
+    final folders = (await StorageService.getFolders())
+        .where((d) {
+          final n = StorageService.basename(d.path);
+          return n != 'Google Drive' && n != 'MEGA';
+        })
+        .toList();
     final counts = <String, int>{};
     for (final dir in folders) {
       final files = await StorageService.getFilesInDir(dir.path);

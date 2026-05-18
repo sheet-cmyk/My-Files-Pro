@@ -9,6 +9,8 @@ import 'package:path/path.dart' as p;
 import '../l10n/strings.dart';
 import '../services/drive_upload_service.dart';
 import '../services/file_ops_service.dart';
+import '../services/mega_service.dart';
+import 'mega_login_screen.dart';
 import '../services/storage_service.dart';
 
 // ─── Cloud folder type ────────────────────────────────────────────────────────
@@ -49,12 +51,13 @@ class CloudFolderScreen extends StatefulWidget {
 }
 
 class _CloudFolderScreenState extends State<CloudFolderScreen> {
-  static const _ch = MethodChannel('com.example.file_manager_app/storage');
-
-  List<File> _files   = [];
+List<File> _files   = [];
   bool _loading       = true;
-  bool _authOk        = false; // signed in (Drive) or installed (MEGA)
+  bool _authOk        = false;
   bool _checkingAuth  = true;
+  // Restore progress: null = not restoring, 0..n = in progress
+  int? _restoreDone;
+  int  _restoreTotal  = 0;
 
   late Directory _dir;
 
@@ -71,7 +74,25 @@ class _CloudFolderScreenState extends State<CloudFolderScreen> {
   Future<void> _init() async {
     await _prepareDir();
     await _checkAuth();
+    // After auth: for MEGA, restore files from cloud if needed
+    if (widget.type == CloudFolderType.mega && _authOk) {
+      await _restoreFromMega();
+    }
     await _loadFiles();
+  }
+
+  Future<void> _restoreFromMega() async {
+    if (mounted) setState(() { _restoreDone = 0; _restoreTotal = 0; });
+    final count = await MegaService.instance.syncToDirectory(
+      _dir,
+      onProgress: (done, total) {
+        if (mounted) setState(() { _restoreDone = done; _restoreTotal = total; });
+      },
+    );
+    if (mounted) setState(() => _restoreDone = null);
+    if (count > 0) {
+      _snack(S.isAr ? 'تم استرجاع $count ملف من MEGA' : 'Restored $count file(s) from MEGA');
+    }
   }
 
   Future<void> _prepareDir() async {
@@ -86,19 +107,11 @@ class _CloudFolderScreenState extends State<CloudFolderScreen> {
     if (widget.type == CloudFolderType.drive) {
       ok = await DriveUploadService.isSignedIn();
     } else {
-      ok = await _isMegaInstalled();
+      // MEGA: check if user has saved credentials then restore session
+      ok = await MegaService.instance.isLoggedIn();
+      if (ok) ok = await MegaService.instance.restoreSession();
     }
     if (mounted) setState(() { _authOk = ok; _checkingAuth = false; });
-  }
-
-  Future<bool> _isMegaInstalled() async {
-    try {
-      return await _ch.invokeMethod<bool>(
-              'isAppInstalled', {'package': 'mega.privacy.android.app'}) ??
-          false;
-    } catch (_) {
-      return false;
-    }
   }
 
   Future<void> _loadFiles() async {
@@ -283,17 +296,10 @@ class _CloudFolderScreenState extends State<CloudFolderScreen> {
     }
   }
 
-  // ── MEGA upload via intent ────────────────────────────────────────────────
+  // ── MEGA upload via MegaService ──────────────────────────────────────────
 
-  Future<bool> _sendToMega(File file) async {
-    try {
-      final ok = await _ch.invokeMethod<bool>(
-          'shareFileToMega', {'path': file.path}) ?? false;
-      return ok;
-    } catch (_) {
-      return false;
-    }
-  }
+  Future<bool> _sendToMega(File file) =>
+      MegaService.instance.uploadFile(file);
 
   void _snack(String msg) {
     if (!mounted) return;
@@ -410,6 +416,8 @@ class _CloudFolderScreenState extends State<CloudFolderScreen> {
         body: Column(children: [
           // Auth banner
           if (!_checkingAuth && !_authOk) _buildAuthBanner(),
+          // Restore progress banner
+          if (_restoreDone != null) _buildRestoreBanner(),
           // File list
           Expanded(
             child: _loading
@@ -440,40 +448,77 @@ class _CloudFolderScreenState extends State<CloudFolderScreen> {
     );
   }
 
-  Widget _buildAuthBanner() {
-    final isDrive = widget.type == CloudFolderType.drive;
+  Widget _buildRestoreBanner() {
+    final done  = _restoreDone ?? 0;
+    final total = _restoreTotal;
+    final pct   = total > 0 ? done / total : null;
     return Container(
-      color: isDrive
-          ? const Color(0xFF4285F4).withValues(alpha: 0.15)
-          : const Color(0xFFD90007).withValues(alpha: 0.12),
+      color: const Color(0xFFD90007).withValues(alpha: 0.10),
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
       child: Row(children: [
-        Icon(
-          isDrive ? Icons.account_circle_rounded : Icons.warning_rounded,
-          color: widget.type.color,
-          size: 20,
+        SizedBox(
+          width: 18, height: 18,
+          child: CircularProgressIndicator(
+            value: pct,
+            strokeWidth: 2,
+            color: const Color(0xFFD90007),
+          ),
         ),
-        const SizedBox(width: 8),
+        const SizedBox(width: 10),
         Expanded(
           child: Text(
-            isDrive
-                ? (S.isAr ? 'سجّل دخولك لتفعيل الرفع التلقائي' : 'Sign in to enable auto-upload')
-                : (S.isAr ? 'ثبّت تطبيق MEGA لتفعيل الرفع التلقائي' : 'Install MEGA app to enable auto-upload'),
+            total > 0
+                ? (S.isAr
+                    ? 'جاري استرجاع الملفات... $done / $total'
+                    : 'Restoring files... $done / $total')
+                : (S.isAr ? 'جاري التحقق من MEGA...' : 'Checking MEGA...'),
             style: GoogleFonts.cairo(
-                fontSize: 12, color: widget.type.color,
+                fontSize: 12,
+                color: const Color(0xFFD90007),
                 fontWeight: FontWeight.w600),
           ),
         ),
-        if (isDrive)
-          TextButton(
-            onPressed: _signInDrive,
-            child: Text(S.isAr ? 'دخول' : 'Sign in',
-                style: GoogleFonts.cairo(
-                    color: const Color(0xFF4285F4),
-                    fontWeight: FontWeight.w800)),
-          ),
       ]),
     );
+  }
+
+  Widget _buildAuthBanner() {
+    final isDrive = widget.type == CloudFolderType.drive;
+    final color   = widget.type.color;
+    return Container(
+      color: color.withValues(alpha: 0.12),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+      child: Row(children: [
+        Icon(Icons.account_circle_rounded, color: color, size: 20),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Text(
+            S.isAr
+                ? 'سجّل دخولك لتفعيل الحفظ التلقائي'
+                : 'Sign in to enable auto-upload',
+            style: GoogleFonts.cairo(
+                fontSize: 12, color: color, fontWeight: FontWeight.w600),
+          ),
+        ),
+        TextButton(
+          onPressed: isDrive ? _signInDrive : _signInMega,
+          child: Text(S.isAr ? 'دخول' : 'Sign in',
+              style: GoogleFonts.cairo(color: color, fontWeight: FontWeight.w800)),
+        ),
+      ]),
+    );
+  }
+
+  Future<void> _signInMega() async {
+    final ok = await Navigator.push<bool>(
+      context,
+      MaterialPageRoute(builder: (_) => const MegaLoginScreen()),
+    );
+    if (ok == true && mounted) {
+      setState(() => _authOk = true);
+      await _restoreFromMega();
+      await _loadFiles();
+    }
   }
 
   Widget _buildEmpty() {

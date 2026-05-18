@@ -111,7 +111,8 @@ class MegaService {
 
   // ── JS call helper ─────────────────────────────────────────────────────────
 
-  Future<Map<String, dynamic>> _js(String fn, List<dynamic> args) async {
+  Future<Map<String, dynamic>> _js(String fn, List<dynamic> args,
+      {Duration? timeout}) async {
     await _ensureReady();
     final id   = ++_nextId;
     final comp = Completer<Map<String, dynamic>>();
@@ -121,7 +122,7 @@ class MegaService {
     final argsPart = args.map(jsonEncode).join(', ');
     await _ctrl!.evaluateJavascript(source: '$fn($id, $argsPart);');
 
-    return comp.future.timeout(const Duration(seconds: 60));
+    return comp.future.timeout(timeout ?? const Duration(seconds: 60));
   }
 
   // ── Public API ─────────────────────────────────────────────────────────────
@@ -183,6 +184,70 @@ class MegaService {
   /// Ensure the Meka folder exists (idempotent).
   Future<void> ensureFolder() async {
     await _js('megaEnsureFolder', []);
+  }
+
+  /// List all files currently in the Meka folder on MEGA.
+  Future<List<({String nodeId, String name, int size})>> listMekaFiles() async {
+    try {
+      final result = await _js('megaListFiles', []);
+      final raw = (result['files'] as List? ?? []);
+      return raw.map((f) {
+        final m = f as Map<String, dynamic>;
+        return (
+          nodeId: m['nodeId'] as String,
+          name:   m['name']   as String,
+          size:   (m['size']  as num).toInt(),
+        );
+      }).toList();
+    } catch (_) {
+      return [];
+    }
+  }
+
+  /// Download one file from MEGA and return its raw bytes.
+  Future<Uint8List?> downloadFile(String nodeId) async {
+    try {
+      final result = await _js(
+        'megaDownloadFile', [nodeId],
+        timeout: const Duration(minutes: 5),
+      );
+      return base64Decode(result['base64'] as String);
+    } catch (e) {
+      debugPrint('[MegaService] download error: $e');
+      return null;
+    }
+  }
+
+  /// Download every file in Meka that does not already exist in [localDir].
+  /// Calls [onProgress] with (filesRestored, totalToRestore) after each file.
+  /// Returns the number of files actually restored.
+  Future<int> syncToDirectory(
+    Directory localDir, {
+    void Function(int done, int total)? onProgress,
+  }) async {
+    if (!localDir.existsSync()) await localDir.create(recursive: true);
+
+    final remote = await listMekaFiles();
+    if (remote.isEmpty) return 0;
+
+    final localNames = localDir
+        .listSync()
+        .whereType<File>()
+        .map((f) => p.basename(f.path))
+        .toSet();
+
+    final missing = remote.where((f) => !localNames.contains(f.name)).toList();
+    int done = 0;
+
+    for (final f in missing) {
+      final bytes = await downloadFile(f.nodeId);
+      if (bytes != null) {
+        await File('${localDir.path}/${f.name}').writeAsBytes(bytes);
+        done++;
+      }
+      onProgress?.call(done, missing.length);
+    }
+    return done;
   }
 
   /// Logout and clear saved credentials.
