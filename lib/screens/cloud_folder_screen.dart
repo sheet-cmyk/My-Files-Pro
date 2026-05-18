@@ -62,6 +62,8 @@ List<File> _files   = [];
   late Directory _dir;
 
   final Map<String, _UpStatus> _status = {};
+  final Set<String> _selected = {};
+  bool get _selectionMode => _selected.isNotEmpty;
 
   // ── Init ──────────────────────────────────────────────────────────────────
 
@@ -74,9 +76,14 @@ List<File> _files   = [];
   Future<void> _init() async {
     await _prepareDir();
     await _checkAuth();
-    // After auth: for MEGA, restore files from cloud if needed
+    // Restore from MEGA only when the local folder is empty (fresh install).
+    // Skipping restore when files exist prevents re-downloading intentionally
+    // deleted files on every screen open.
     if (widget.type == CloudFolderType.mega && _authOk) {
-      await _restoreFromMega();
+      final localFiles = _dir.listSync().whereType<File>().toList();
+      if (localFiles.isEmpty) {
+        await _restoreFromMega();
+      }
     }
     await _loadFiles();
   }
@@ -363,11 +370,174 @@ List<File> _files   = [];
       ),
     );
     if (ok != true) return;
+    final name = p.basename(file.path);
     await file.delete();
     setState(() {
       _files.remove(file);
       _status.remove(file.path);
     });
+    if (widget.type == CloudFolderType.mega && _authOk) {
+      final deleted = await MegaService.instance.deleteFileByName(name);
+      if (mounted) {
+        _snack(deleted
+            ? (S.isAr ? 'تم الحذف من MEGA' : 'Deleted from MEGA')
+            : (S.isAr ? 'تعذّر الحذف من MEGA' : 'Could not delete from MEGA'));
+      }
+    }
+  }
+
+  // ── Selection mode ───────────────────────────────────────────────────────
+
+  void _toggleSelect(File file) {
+    setState(() {
+      if (_selected.contains(file.path)) {
+        _selected.remove(file.path);
+      } else {
+        _selected.add(file.path);
+      }
+    });
+  }
+
+  void _copySelected() {
+    final files = _files.where((f) => _selected.contains(f.path)).toList();
+    FileClipboard.copy(files);
+    setState(() => _selected.clear());
+    _snack(S.isAr ? 'تم نسخ ${files.length} ملف' : '${files.length} file(s) copied');
+  }
+
+  void _cutSelected() {
+    final files = _files.where((f) => _selected.contains(f.path)).toList();
+    FileClipboard.cut(files);
+    setState(() => _selected.clear());
+    _snack(S.isAr ? 'تم قص ${files.length} ملف' : '${files.length} file(s) cut');
+  }
+
+  Future<void> _deleteSelected() async {
+    final count = _selected.length;
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (_) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: Text(S.isAr ? 'حذف الملفات' : 'Delete Files',
+            style: GoogleFonts.cairo(fontWeight: FontWeight.w700)),
+        content: Text(
+            S.isAr ? 'حذف $count ملف؟' : 'Delete $count file(s)?',
+            style: GoogleFonts.cairo()),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: Text(S.cancel, style: GoogleFonts.cairo())),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: Colors.red),
+            onPressed: () => Navigator.pop(context, true),
+            child: Text(S.delete, style: GoogleFonts.cairo()),
+          ),
+        ],
+      ),
+    );
+    if (confirm != true || !mounted) return;
+    final toDelete = _files.where((f) => _selected.contains(f.path)).toList();
+    int cloudDeleted = 0;
+    for (final file in toDelete) {
+      try { await file.delete(); } catch (_) {}
+      if (widget.type == CloudFolderType.mega && _authOk) {
+        final ok = await MegaService.instance.deleteFileByName(p.basename(file.path));
+        if (ok) cloudDeleted++;
+      }
+    }
+    if (widget.type == CloudFolderType.mega && _authOk && mounted) {
+      _snack(cloudDeleted == toDelete.length
+          ? (S.isAr ? 'تم حذف ${toDelete.length} ملف من MEGA' : 'Deleted ${toDelete.length} file(s) from MEGA')
+          : (S.isAr ? 'حُذف $cloudDeleted من أصل ${toDelete.length} من MEGA' : 'Deleted $cloudDeleted/${toDelete.length} from MEGA'));
+    }
+    if (mounted) {
+      setState(() {
+        _files.removeWhere((f) => _selected.contains(f.path));
+        _status.removeWhere((k, _) => _selected.contains(k));
+        _selected.clear();
+      });
+    }
+  }
+
+  Future<void> _moveSelected() async {
+    final selectedFiles = _files.where((f) => _selected.contains(f.path)).toList();
+    if (selectedFiles.isEmpty) return;
+
+    final destDir = await showModalBottomSheet<Directory>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (_) => _MoveDestPicker(currentType: widget.type),
+    );
+    if (destDir == null || !mounted) return;
+
+    setState(() => _selected.clear());
+
+    final destName = p.basename(destDir.path);
+    CloudFolderType? destCloud;
+    if (destName == 'Google Drive') destCloud = CloudFolderType.drive;
+    if (destName == 'MEGA') destCloud = CloudFolderType.mega;
+
+    for (final src in selectedFiles) {
+      final name = p.basename(src.path);
+      final dest = File('${destDir.path}/$name');
+      try {
+        await src.rename(dest.path);
+        if (destCloud != null) CloudFolderScreen.uploadFile(destCloud, dest);
+      } catch (_) {}
+    }
+
+    await _loadFiles();
+    if (mounted) {
+      _snack(S.isAr
+          ? 'تم نقل ${selectedFiles.length} ملف'
+          : 'Moved ${selectedFiles.length} file(s)');
+    }
+  }
+
+  Widget _buildSelectionBar() {
+    return Container(
+      color: Colors.white,
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+      child: SafeArea(
+        top: false,
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+          children: [
+            _selBarBtn(Icons.copy_rounded,
+                S.isAr ? 'نسخ' : 'Copy', _copySelected),
+            _selBarBtn(Icons.content_cut_rounded,
+                S.isAr ? 'قص' : 'Cut', _cutSelected),
+            _selBarBtn(Icons.drive_file_move_rounded,
+                S.isAr ? 'نقل' : 'Move', _moveSelected),
+            _selBarBtn(Icons.delete_outline_rounded,
+                S.isAr ? 'حذف' : 'Delete', _deleteSelected,
+                isDestructive: true),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _selBarBtn(IconData icon, String label, VoidCallback onTap,
+      {bool isDestructive = false}) {
+    final btnColor = isDestructive ? Colors.red : widget.type.color;
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(12),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Icon(icon, color: btnColor, size: 24),
+          const SizedBox(height: 4),
+          Text(label,
+              style: GoogleFonts.cairo(
+                  fontSize: 11,
+                  color: btnColor,
+                  fontWeight: FontWeight.w600)),
+        ]),
+      ),
+    );
   }
 
   // ── Build ─────────────────────────────────────────────────────────────────
@@ -377,41 +547,67 @@ List<File> _files   = [];
     final isDrive = widget.type == CloudFolderType.drive;
     final color   = widget.type.color;
 
-    return Directionality(
-      textDirection: S.textDir,
-      child: Scaffold(
+    return PopScope(
+      canPop: !_selectionMode,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) setState(() => _selected.clear());
+      },
+      child: Directionality(
+        textDirection: S.textDir,
+        child: Scaffold(
         backgroundColor: const Color(0xFFF5C88A),
         appBar: AppBar(
-          backgroundColor: color,
+          backgroundColor: _selectionMode ? Colors.black87 : color,
           foregroundColor: Colors.white,
-          title: Row(mainAxisSize: MainAxisSize.min, children: [
-            isDrive ? _driveIcon(22) : _megaIcon(22),
-            const SizedBox(width: 8),
-            Text(widget.type.label,
-                style: GoogleFonts.cairo(
-                    fontWeight: FontWeight.w800, color: Colors.white)),
-          ]),
-          actions: [
-            if (FileClipboard.hasContent)
-              IconButton(
-                icon: const Icon(Icons.content_paste_rounded),
-                tooltip: S.isAr ? 'لصق' : 'Paste',
-                onPressed: _paste,
-              ),
-            IconButton(
-              icon: const Icon(Icons.refresh_rounded),
-              onPressed: _loadFiles,
-            ),
-            if (isDrive && _authOk)
-              IconButton(
-                icon: const Icon(Icons.logout_rounded),
-                tooltip: S.isAr ? 'تسجيل الخروج' : 'Sign out',
-                onPressed: () async {
-                  await DriveUploadService.signOut();
-                  if (mounted) setState(() => _authOk = false);
-                },
-              ),
-          ],
+          leading: _selectionMode
+              ? IconButton(
+                  icon: const Icon(Icons.close_rounded),
+                  onPressed: () => setState(() => _selected.clear()),
+                )
+              : null,
+          title: _selectionMode
+              ? Text(
+                  '${_selected.length} ${S.isAr ? 'محدد' : 'selected'}',
+                  style: GoogleFonts.cairo(
+                      fontWeight: FontWeight.w800, color: Colors.white),
+                )
+              : Row(mainAxisSize: MainAxisSize.min, children: [
+                  isDrive ? _driveIcon(22) : _megaIcon(22),
+                  const SizedBox(width: 8),
+                  Text(widget.type.label,
+                      style: GoogleFonts.cairo(
+                          fontWeight: FontWeight.w800, color: Colors.white)),
+                ]),
+          actions: _selectionMode
+              ? [
+                  IconButton(
+                    icon: const Icon(Icons.select_all_rounded),
+                    tooltip: S.isAr ? 'تحديد الكل' : 'Select all',
+                    onPressed: () => setState(
+                        () => _selected.addAll(_files.map((f) => f.path))),
+                  ),
+                ]
+              : [
+                  if (FileClipboard.hasContent)
+                    IconButton(
+                      icon: const Icon(Icons.content_paste_rounded),
+                      tooltip: S.isAr ? 'لصق' : 'Paste',
+                      onPressed: _paste,
+                    ),
+                  IconButton(
+                    icon: const Icon(Icons.refresh_rounded),
+                    onPressed: _loadFiles,
+                  ),
+                  if (isDrive && _authOk)
+                    IconButton(
+                      icon: const Icon(Icons.logout_rounded),
+                      tooltip: S.isAr ? 'تسجيل الخروج' : 'Sign out',
+                      onPressed: () async {
+                        await DriveUploadService.signOut();
+                        if (mounted) setState(() => _authOk = false);
+                      },
+                    ),
+                ],
         ),
         body: Column(children: [
           // Auth banner
@@ -436,14 +632,18 @@ List<File> _files   = [];
                       ),
           ),
         ]),
-        floatingActionButton: FloatingActionButton.extended(
-          backgroundColor: color,
-          foregroundColor: Colors.white,
-          icon: const Icon(Icons.add_rounded),
-          label: Text(S.isAr ? 'إضافة ملف' : 'Add File',
-              style: GoogleFonts.cairo(fontWeight: FontWeight.w700)),
-          onPressed: _showAddOptions,
-        ),
+        bottomNavigationBar: _selectionMode ? _buildSelectionBar() : null,
+        floatingActionButton: _selectionMode
+            ? null
+            : FloatingActionButton.extended(
+                backgroundColor: color,
+                foregroundColor: Colors.white,
+                icon: const Icon(Icons.add_rounded),
+                label: Text(S.isAr ? 'إضافة ملف' : 'Add File',
+                    style: GoogleFonts.cairo(fontWeight: FontWeight.w700)),
+                onPressed: _showAddOptions,
+              ),
+      ),
       ),
     );
   }
@@ -546,45 +746,65 @@ List<File> _files   = [];
   }
 
   Widget _buildFileTile(File file) {
-    final name   = p.basename(file.path);
-    final ext    = p.extension(name).toLowerCase();
-    final status = _status[file.path];
+    final name       = p.basename(file.path);
+    final ext        = p.extension(name).toLowerCase();
+    final status     = _status[file.path];
+    final isSelected = _selected.contains(file.path);
 
     return GestureDetector(
-      onTap: () => OpenFile.open(file.path),
-      onLongPress: () => _deleteFile(file),
+      onTap: _selectionMode
+          ? () => _toggleSelect(file)
+          : () => OpenFile.open(file.path),
+      onLongPress: () => _toggleSelect(file),
       child: Container(
         margin: const EdgeInsets.only(bottom: 10),
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
         decoration: BoxDecoration(
-          color: Colors.white.withValues(alpha: 0.85),
+          color: isSelected
+              ? widget.type.color.withValues(alpha: 0.13)
+              : Colors.white.withValues(alpha: 0.85),
           borderRadius: BorderRadius.circular(16),
           border: Border.all(
-            color: _borderColor(status),
-            width: 1.5,
+            color: isSelected ? widget.type.color : _borderColor(status),
+            width: isSelected ? 2 : 1.5,
           ),
           boxShadow: [BoxShadow(
               color: Colors.orange.withValues(alpha: 0.07),
               blurRadius: 8, offset: const Offset(0, 3))],
         ),
         child: Row(children: [
-          // File icon
-          Container(
-            width: 44, height: 44,
-            decoration: BoxDecoration(
-              color: _fileColor(ext).withValues(alpha: 0.12),
-              borderRadius: BorderRadius.circular(12),
+          // File icon with selection badge
+          Stack(children: [
+            Container(
+              width: 44, height: 44,
+              decoration: BoxDecoration(
+                color: _fileColor(ext).withValues(alpha: 0.12),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: _isImage(ext)
+                  ? ClipRRect(
+                      borderRadius: BorderRadius.circular(12),
+                      child: Image.file(file, fit: BoxFit.cover,
+                          errorBuilder: (_, __, ___) =>
+                              Icon(Icons.broken_image_rounded,
+                                  color: _fileColor(ext))),
+                    )
+                  : Icon(_fileIcon(ext), color: _fileColor(ext), size: 24),
             ),
-            child: _isImage(ext)
-                ? ClipRRect(
-                    borderRadius: BorderRadius.circular(12),
-                    child: Image.file(file, fit: BoxFit.cover,
-                        errorBuilder: (_, __, ___) =>
-                            Icon(Icons.broken_image_rounded,
-                                color: _fileColor(ext))),
-                  )
-                : Icon(_fileIcon(ext), color: _fileColor(ext), size: 24),
-          ),
+            if (isSelected)
+              Positioned(
+                top: 0, right: 0,
+                child: Container(
+                  width: 16, height: 16,
+                  decoration: BoxDecoration(
+                    color: widget.type.color,
+                    shape: BoxShape.circle,
+                    border: Border.all(color: Colors.white, width: 1.5),
+                  ),
+                  child: const Icon(Icons.check, color: Colors.white, size: 10),
+                ),
+              ),
+          ]),
           const SizedBox(width: 12),
           // Name + size
           Expanded(
@@ -836,6 +1056,127 @@ class CloudFolderCard extends StatelessWidget {
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+// ─── Move destination picker ──────────────────────────────────────────────────
+
+class _MoveDestPicker extends StatefulWidget {
+  final CloudFolderType currentType;
+  const _MoveDestPicker({required this.currentType});
+
+  @override
+  State<_MoveDestPicker> createState() => _MoveDestPickerState();
+}
+
+class _MoveDestPickerState extends State<_MoveDestPicker> {
+  List<Directory> _folders = [];
+  bool _loading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    final all = await StorageService.getFolders();
+    final regular = all.where((d) {
+      final n = StorageService.basename(d.path);
+      return n != 'Google Drive' && n != 'MEGA';
+    }).toList();
+
+    final root = await StorageService.getRootDir();
+    final otherType = widget.currentType == CloudFolderType.drive
+        ? CloudFolderType.mega
+        : CloudFolderType.drive;
+    final otherDir = Directory('${root.path}/${otherType.dirName}');
+
+    if (mounted) {
+      setState(() {
+        _folders = [otherDir, ...regular];
+        _loading = false;
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Directionality(
+      textDirection: S.textDir,
+      child: Container(
+        decoration: const BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+        ),
+        constraints:
+            BoxConstraints(maxHeight: MediaQuery.of(context).size.height * 0.6),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 12),
+            child: Container(
+              width: 40, height: 4,
+              decoration: BoxDecoration(
+                  color: Colors.grey.shade300,
+                  borderRadius: BorderRadius.circular(2)),
+            ),
+          ),
+          Text(
+            S.isAr ? 'اختر وجهة النقل' : 'Choose destination',
+            style: GoogleFonts.cairo(fontSize: 16, fontWeight: FontWeight.w800),
+          ),
+          const SizedBox(height: 8),
+          if (_loading)
+            const Padding(
+              padding: EdgeInsets.all(24),
+              child: CircularProgressIndicator(color: Color(0xFFE8904A)),
+            )
+          else
+            Flexible(
+              child: ListView.builder(
+                shrinkWrap: true,
+                padding: const EdgeInsets.only(bottom: 16),
+                itemCount: _folders.length,
+                itemBuilder: (_, i) {
+                  final dir  = _folders[i];
+                  final name = StorageService.basename(dir.path);
+                  final isDriveDir = name == 'Google Drive';
+                  final isMegaDir  = name == 'MEGA';
+                  final isCloud    = isDriveDir || isMegaDir;
+                  return ListTile(
+                    leading: isCloud
+                        ? (isDriveDir
+                            ? SizedBox(
+                                width: 28, height: 28,
+                                child: CustomPaint(painter: DriveIconPainter()))
+                            : Container(
+                                width: 28, height: 28,
+                                decoration: const BoxDecoration(
+                                    color: Color(0xFFD90007),
+                                    shape: BoxShape.circle),
+                                child: const Center(
+                                  child: Text('M',
+                                      style: TextStyle(
+                                          color: Colors.white,
+                                          fontWeight: FontWeight.w900,
+                                          fontSize: 16,
+                                          height: 1.0)),
+                                ),
+                              ))
+                        : Text(
+                            StorageService.folderEmojis[name] ?? '📁',
+                            style: const TextStyle(fontSize: 22),
+                          ),
+                    title: Text(name,
+                        style: GoogleFonts.cairo(fontWeight: FontWeight.w600)),
+                    onTap: () => Navigator.pop(context, dir),
+                  );
+                },
+              ),
+            ),
+        ]),
       ),
     );
   }

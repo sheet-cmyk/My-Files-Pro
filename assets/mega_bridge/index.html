@@ -153,6 +153,24 @@ async function megaDownloadFile(id, nodeId) {
   }
 }
 
+// ── Delete file from MEGA ─────────────────────────────────────────────────────
+
+async function megaDeleteFile(id, nodeId) {
+  try {
+    // Look in folder children first, fall back to full storage map
+    if (!_folder) _folder = await _ensureFolder(FOLDER_NAME);
+    const file = (_folder.children || []).find(f => f.nodeId === nodeId)
+                 || _storage.files[nodeId];
+    if (!file) throw new Error('File not found: ' + nodeId);
+    await file.delete(true); // true = permanent (skip trash)
+    // Refresh folder so subsequent list calls are accurate
+    _folder = await _ensureFolder(FOLDER_NAME);
+    _reply(id, { success: true });
+  } catch (e) {
+    _reply(id, null, String(e.message || e));
+  }
+}
+
 // ── Logout ───────────────────────────────────────────────────────────────────
 
 function megaLogout(id) {

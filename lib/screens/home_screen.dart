@@ -15,6 +15,8 @@ import 'settings_overlay.dart';
 import '../l10n/strings.dart';
 import '../services/cloud_service.dart';
 import '../services/app_files_service.dart';
+import '../services/mega_service.dart';
+import 'cloud_folder_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -44,6 +46,9 @@ class _HomeScreenState extends State<HomeScreen>
   double _cloudUsedGB   = 0;
   double _cloudTotalGB  = 15.0;
   bool   _isCloudLoading = false;
+
+  // MEGA storage
+  MegaStorageInfo? _megaInfo;
 
   // App files
   int  _appFileCount   = 0;
@@ -116,6 +121,15 @@ class _HomeScreenState extends State<HomeScreen>
     await _loadAppFilesCount();
     _refreshAlarmCount();
     await _loadClockStyle();
+    _loadMegaInfo();
+  }
+
+  Future<void> _loadMegaInfo() async {
+    if (!await MegaService.instance.isLoggedIn()) return;
+    final ok = await MegaService.instance.restoreSession();
+    if (!ok || !mounted) return;
+    final info = await MegaService.instance.getStorageInfo();
+    if (mounted) setState(() => _megaInfo = info);
   }
 
   void _refreshAlarmCount() =>
@@ -239,7 +253,15 @@ class _HomeScreenState extends State<HomeScreen>
   }
 
   Future<void> _openGoogleDrive() => _launchApp(_kDrivePkg);
-  Future<void> _openMega()        => _launchApp(_kMegaPkg);
+
+  Future<void> _openMegaFolder() async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+          builder: (_) => const CloudFolderScreen(type: CloudFolderType.mega)),
+    );
+    _loadMegaInfo();
+  }
 
   void _openAppFiles() => Navigator.push(
       context, MaterialPageRoute(builder: (_) => const AppFilesScreen()));
@@ -262,14 +284,13 @@ class _HomeScreenState extends State<HomeScreen>
         },
         // MEGA
         {
-          'title'   : 'MEGA',
-          'subtitle': S.isAr ? 'تخزين سحابي مجاني' : 'Free Cloud Storage',
+          'title'   : 'حافظ على ملفاتك',
+          'subtitle': 'عبر الإنترنت',
           'percent' : 0.0,
           'iconType': 'mega',
           'barType' : 'ecg',
           'ecgColor': const Color(0xFFD90007),
-          'onTap'   : _openMega,
-          'appKey'  : 'mega',
+          'onTap'   : _openMegaFolder,
         },
         // Internal Storage
         {
@@ -526,6 +547,12 @@ class _HomeScreenState extends State<HomeScreen>
         },
       );
 
+  Color _megaRingColor(double percent) {
+    if (percent > 85) return Colors.red;
+    if (percent > 65) return Colors.orange;
+    return Colors.green;
+  }
+
   // ── Card ──────────────────────────────────────────────────────────────────
 
   Widget _buildCard(Map<String, dynamic> card) {
@@ -601,6 +628,32 @@ class _HomeScreenState extends State<HomeScreen>
                         : iconWidget,
                   ),
                 ),
+                // Circular MEGA storage ring
+                if (iconType == 'mega')
+                  SizedBox(
+                    width: 62, height: 62,
+                    child: TweenAnimationBuilder<double>(
+                      tween: Tween(
+                        begin: 0.0,
+                        end: _megaInfo != null
+                            ? (_megaInfo!.usedPercent / 100.0).clamp(0.0, 1.0)
+                            : 0.0,
+                      ),
+                      duration: const Duration(milliseconds: 900),
+                      curve: Curves.easeOut,
+                      builder: (_, v, __) => CircularProgressIndicator(
+                        value: v,
+                        strokeWidth: 4.5,
+                        backgroundColor:
+                            Colors.white.withValues(alpha: 0.35),
+                        valueColor: AlwaysStoppedAnimation(
+                          _megaInfo != null
+                              ? _megaRingColor(v * 100)
+                              : Colors.transparent,
+                        ),
+                      ),
+                    ),
+                  ),
                 if (isInstalled)
                   Positioned(
                     bottom: 0, right: 0,
@@ -636,7 +689,7 @@ class _HomeScreenState extends State<HomeScreen>
                             : iconType == 'files'
                                 ? '$_appFileCount'
                                 : iconType == 'mega'
-                                    ? 'MEGA'
+                                    ? '25GB FREE'
                                     : '$percentInt%',
                     style: GoogleFonts.cairo(
                         fontSize: 13, fontWeight: FontWeight.w800,
@@ -671,7 +724,8 @@ class _HomeScreenState extends State<HomeScreen>
               // Title
               Text(card['title'] as String,
                   style: GoogleFonts.cairo(
-                      fontSize: 12, fontWeight: FontWeight.w700,
+                      fontSize: iconType == 'mega' ? 10.0 : 12,
+                      fontWeight: FontWeight.w700,
                       color: Colors.black87),
                   textAlign: TextAlign.center,
                   maxLines: 1,
@@ -684,7 +738,12 @@ class _HomeScreenState extends State<HomeScreen>
                           fontSize: 10.5,
                           fontWeight: FontWeight.w800,
                           color: Colors.black87)
-                      : GoogleFonts.cairo(fontSize: 9.5, color: Colors.black54),
+                      : iconType == 'mega'
+                          ? GoogleFonts.cairo(
+                              fontSize: 10.0,
+                              fontWeight: FontWeight.w600,
+                              color: Colors.black87)
+                          : GoogleFonts.cairo(fontSize: 9.5, color: Colors.black54),
                   textAlign: TextAlign.center,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis),

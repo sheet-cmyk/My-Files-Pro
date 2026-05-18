@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../l10n/strings.dart';
 import '../services/mega_service.dart';
 
@@ -165,13 +166,32 @@ class _MegaLoginScreenState extends State<MegaLoginScreen> {
                             fontSize: 16, fontWeight: FontWeight.w800)),
               ),
 
-              const SizedBox(height: 16),
+              const SizedBox(height: 14),
+              OutlinedButton(
+                onPressed: () => launchUrl(
+                  Uri.parse('https://mega.io/register'),
+                  mode: LaunchMode.externalApplication,
+                ),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: const Color(0xFFD90007),
+                  side: const BorderSide(color: Color(0xFFD90007), width: 1.5),
+                  minimumSize: const Size(double.infinity, 52),
+                  shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(16)),
+                ),
+                child: Text(
+                  S.isAr ? 'إنشاء حساب مجاناً' : 'Create free account',
+                  style: GoogleFonts.cairo(
+                      fontSize: 16, fontWeight: FontWeight.w700),
+                ),
+              ),
+              const SizedBox(height: 10),
               Text(
                 S.isAr
-                    ? 'لا تمتلك حساب؟ سجّل مجاناً على mega.io'
-                    : 'No account? Sign up free at mega.io',
+                    ? 'سيتم فتح موقع MEGA في المتصفح'
+                    : 'Opens MEGA website in your browser',
                 textAlign: TextAlign.center,
-                style: GoogleFonts.cairo(fontSize: 12, color: Colors.black45),
+                style: GoogleFonts.cairo(fontSize: 11, color: Colors.black38),
               ),
             ],
           ),

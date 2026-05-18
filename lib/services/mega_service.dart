@@ -250,6 +250,32 @@ class MegaService {
     return done;
   }
 
+  /// Delete a file from MEGA by its nodeId.
+  Future<bool> deleteFile(String nodeId) async {
+    try {
+      final result = await _js('megaDeleteFile', [nodeId]);
+      return result['success'] == true;
+    } catch (e) {
+      debugPrint('[MegaService] delete error: $e');
+      return false;
+    }
+  }
+
+  /// Delete a file from the Meka folder by its local filename.
+  Future<bool> deleteFileByName(String name) async {
+    try {
+      // Ensure bridge is ready and session is active
+      await _ensureReady();
+      final files = await listMekaFiles();
+      final match = files.where((f) => f.name == name).firstOrNull;
+      if (match == null) return true; // not on cloud, nothing to do
+      return await deleteFile(match.nodeId);
+    } catch (e) {
+      debugPrint('[MegaService] deleteFileByName error: $e');
+      return false;
+    }
+  }
+
   /// Logout and clear saved credentials.
   Future<void> logout() async {
     try { await _js('megaLogout', []); } catch (_) {}
