@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <script src="mega.browser.js"></script>
+</head>
+<body>
+<script>
+'use strict';
+
+const Storage = window.mega.Storage;
+const FOLDER_NAME = 'Meka';
+
+let _storage = null;
+let _folder  = null;
+
+// ── Reply helper ────────────────────────────────────────────────────────────
+
+function _reply(id, result, error) {
+  window.flutter_inappwebview.callHandler(
+    'onMegaResult',
+    JSON.stringify({ id, result: result ?? null, error: error ?? null })
+  );
+}
+
+// ── Login ───────────────────────────────────────────────────────────────────
+
+async function megaLogin(id, email, password) {
+  try {
+    _storage = new Storage({ email, password, keepalive: true });
+    await _storage.ready;
+    _folder = await _ensureFolder(FOLDER_NAME);
+    const info = _storageInfo();
+    _reply(id, { success: true, ...info });
+  } catch (e) {
+    _storage = null;
+    _folder  = null;
+    _reply(id, null, String(e.message || e));
+  }
+}
+
+// ── Folder ──────────────────────────────────────────────────────────────────
+
+async function _ensureFolder(name) {
+  // Look for an existing top-level folder with this name
+  const existing = Object.values(_storage.files || {}).find(
+    f => f.directory && f.name === name && f.parent === _storage.root
+  );
+  if (existing) return existing;
+  return await _storage.mkdir(name);
+}
+
+async function megaEnsureFolder(id) {
+  try {
+    _folder = await _ensureFolder(FOLDER_NAME);
+    _reply(id, { success: true });
+  } catch (e) {
+    _reply(id, null, String(e.message || e));
+  }
+}
+
+// ── Upload ──────────────────────────────────────────────────────────────────
+
+async function megaUpload(id, fileName, base64Data) {
+  try {
+    // Decode base64 → Uint8Array
+    const binaryStr = atob(base64Data);
+    const bytes = new Uint8Array(binaryStr.length);
+    for (let i = 0; i < binaryStr.length; i++) {
+      bytes[i] = binaryStr.charCodeAt(i);
+    }
+
+    const target = _folder || _storage.root;
+    const stream = target.upload(
+      { name: fileName, size: bytes.byteLength, allowUploadBuffering: true },
+      bytes
+    );
+    await stream.complete;
+    _reply(id, { success: true });
+  } catch (e) {
+    _reply(id, null, String(e.message || e));
+  }
+}
+
+// ── Storage info ─────────────────────────────────────────────────────────────
+
+function _storageInfo() {
+  return {
+    bytesUsed:  _storage.bytesUsed  ?? 0,
+    bytesTotal: _storage.bytesTotal ?? 0,
+  };
+}
+
+async function megaStorageInfo(id) {
+  try {
+    // getAccountInfo refreshes bytesUsed / bytesTotal
+    await _storage.getAccountInfo();
+    _reply(id, _storageInfo());
+  } catch (e) {
+    _reply(id, null, String(e.message || e));
+  }
+}
+
+// ── Logout ───────────────────────────────────────────────────────────────────
+
+function megaLogout(id) {
+  try {
+    if (_storage) { _storage.close(); _storage = null; _folder = null; }
+    _reply(id, { success: true });
+  } catch (e) {
+    _reply(id, null, String(e.message || e));
+  }
+}
+
+// Signal Flutter that bridge JS finished loading
+window.megaBridgeReady = true;
+</script>
+</body>
+</html>
