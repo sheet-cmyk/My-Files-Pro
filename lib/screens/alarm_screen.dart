@@ -5,9 +5,21 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:audioplayers/audioplayers.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../services/alarm_service.dart';
 import '../services/app_files_service.dart';
 import '../l10n/strings.dart';
+
+// ── Time formatting helper ────────────────────────────────────────────────────
+String _fmtTime(int hour, int minute, bool use24h) {
+  final mm = minute.toString().padLeft(2, '0');
+  if (use24h) {
+    return '${hour.toString().padLeft(2, '0')}:$mm';
+  }
+  final h   = hour % 12 == 0 ? 12 : hour % 12;
+  final ampm = hour < 12 ? 'ص' : 'م';
+  return '${h.toString().padLeft(2, '0')}:$mm $ampm';
+}
 
 // ── Entry point ───────────────────────────────────────────────────────────────
 
@@ -23,11 +35,27 @@ class AlarmScreen extends StatefulWidget {
 
 class _AlarmScreenState extends State<AlarmScreen> {
   List<AlarmModel> _alarms = [];
+  bool _use24h = true;
+
+  static const _prefKey24h = 'alarm_use24h';
 
   @override
   void initState() {
     super.initState();
     _reload();
+    _loadPref();
+  }
+
+  Future<void> _loadPref() async {
+    final prefs = await SharedPreferences.getInstance();
+    if (mounted) setState(() => _use24h = prefs.getBool(_prefKey24h) ?? true);
+  }
+
+  Future<void> _toggleFormat() async {
+    final v = !_use24h;
+    setState(() => _use24h = v);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_prefKey24h, v);
   }
 
   void _reload() => setState(() => _alarms = AlarmService.all.toList());
@@ -39,7 +67,7 @@ class _AlarmScreenState extends State<AlarmScreen> {
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (_) => _AlarmEditor(existing: alarm),
+      builder: (_) => _AlarmEditor(existing: alarm, use24h: _use24h),
     );
     if (result == null) return;
     if (alarm == null) {
@@ -132,6 +160,24 @@ class _AlarmScreenState extends State<AlarmScreen> {
         ),
       ),
       actions: [
+        // 12h / 24h toggle
+        GestureDetector(
+          onTap: _toggleFormat,
+          child: Container(
+            margin: const EdgeInsets.only(left: 4),
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+            decoration: BoxDecoration(
+              color: Colors.white.withValues(alpha: 0.22),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Text(
+              _use24h ? '24h' : '12h',
+              style: GoogleFonts.cairo(
+                  fontSize: 13, fontWeight: FontWeight.w800, color: Colors.white),
+            ),
+          ),
+        ),
+        const SizedBox(width: 4),
         Padding(
           padding: const EdgeInsets.only(left: 12),
           child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
@@ -247,7 +293,7 @@ class _AlarmScreenState extends State<AlarmScreen> {
                   Icon(Icons.schedule_rounded, size: 13,
                       color: alarm.isActive ? const Color(0xFFE8904A) : Colors.grey),
                   const SizedBox(width: 4),
-                  Text(alarm.displayTime,
+                  Text(_fmtTime(alarm.hour, alarm.minute, _use24h),
                       style: GoogleFonts.cairo(
                           fontSize: 20, fontWeight: FontWeight.w900,
                           color: alarm.isActive ? const Color(0xFFE8904A) : Colors.grey)),
@@ -264,21 +310,15 @@ class _AlarmScreenState extends State<AlarmScreen> {
                           style: GoogleFonts.cairo(fontSize: 10, color: Colors.blue.shade700)),
                     ),
                 ]),
-                const SizedBox(height: 3),
-                Row(children: [
-                  Icon(Icons.music_note_rounded, size: 11,
-                      color: alarm.isActive
-                          ? const Color(0xFFE8904A).withValues(alpha: 0.7)
-                          : Colors.grey.shade400),
-                  const SizedBox(width: 3),
-                  Text(alarm.ringtoneLabel,
-                      style: GoogleFonts.cairo(
-                          fontSize: 11,
-                          color: alarm.isActive
-                              ? Colors.black45
-                              : Colors.grey.shade400)),
-                ]),
               ]),
+            ),
+
+            // Delete
+            IconButton(
+              icon: const Icon(Icons.delete_outline_rounded,
+                  color: Colors.red, size: 22),
+              tooltip: 'حذف',
+              onPressed: () => _delete(alarm),
             ),
 
             // Toggle
@@ -302,7 +342,8 @@ class _AlarmScreenState extends State<AlarmScreen> {
 
 class _AlarmEditor extends StatefulWidget {
   final AlarmModel? existing;
-  const _AlarmEditor({this.existing});
+  final bool use24h;
+  const _AlarmEditor({this.existing, this.use24h = true});
 
   @override
   State<_AlarmEditor> createState() => _AlarmEditorState();
@@ -391,8 +432,14 @@ class _AlarmEditorState extends State<_AlarmEditor> {
       context: context,
       initialTime: TimeOfDay(hour: _hour, minute: _minute),
       builder: (ctx, child) => Directionality(
-          textDirection: TextDirection.rtl,
-          child: child!),
+        textDirection: TextDirection.rtl,
+        child: MediaQuery(
+          data: MediaQuery.of(ctx).copyWith(
+            alwaysUse24HourFormat: widget.use24h,
+          ),
+          child: child!,
+        ),
+      ),
     );
     if (t != null) setState(() { _hour = t.hour; _minute = t.minute; });
   }
@@ -423,8 +470,7 @@ class _AlarmEditorState extends State<_AlarmEditor> {
 
   @override
   Widget build(BuildContext context) {
-    final h = _hour.toString().padLeft(2, '0');
-    final m = _minute.toString().padLeft(2, '0');
+    final timeStr = _fmtTime(_hour, _minute, widget.use24h);
 
     return Directionality(
       textDirection: TextDirection.rtl,
@@ -460,7 +506,7 @@ class _AlarmEditorState extends State<_AlarmEditor> {
                   border: Border.all(color: const Color(0xFFE8904A).withValues(alpha: 0.4)),
                 ),
                 child: Column(children: [
-                  Text('$h:$m',
+                  Text(timeStr,
                       style: GoogleFonts.cairo(
                           fontSize: 52, fontWeight: FontWeight.w900,
                           color: const Color(0xFFE8904A), height: 1.0)),
@@ -613,14 +659,14 @@ class _AlarmEditorState extends State<_AlarmEditor> {
                 scrollDirection: Axis.horizontal,
                 padding: EdgeInsets.zero,
                 children: [
-                  // App category tiles
-                  ...kCategories.entries.map((e) => GestureDetector(
+                  // صور tile — shows only images from inside the app
+                  GestureDetector(
                     onTap: () async {
                       final picked = await showModalBottomSheet<String>(
                         context: context,
                         isScrollControlled: true,
                         backgroundColor: Colors.transparent,
-                        builder: (_) => _AppCategoryImagePicker(categoryKey: e.key),
+                        builder: (_) => const _AllAppImagesPicker(),
                       );
                       if (picked != null && mounted) setState(() => _imagePath = picked);
                     },
@@ -628,24 +674,53 @@ class _AlarmEditorState extends State<_AlarmEditor> {
                       width: 72,
                       margin: const EdgeInsets.only(left: 8),
                       decoration: BoxDecoration(
-                        color: e.value.color.withValues(alpha: 0.1),
+                        color: const Color(0xFF2563EB).withValues(alpha: 0.1),
                         borderRadius: BorderRadius.circular(14),
-                        border: Border.all(color: e.value.color.withValues(alpha: 0.4)),
+                        border: Border.all(color: const Color(0xFF2563EB).withValues(alpha: 0.4)),
                       ),
                       child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-                        Icon(e.value.icon, color: e.value.color, size: 26),
+                        const Icon(Icons.photo_library_rounded,
+                            color: Color(0xFF2563EB), size: 26),
                         const SizedBox(height: 5),
-                        Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 4),
-                          child: Text(e.value.nameAr,
-                              style: GoogleFonts.cairo(
-                                  fontSize: 9, color: e.value.color,
-                                  fontWeight: FontWeight.w700),
-                              textAlign: TextAlign.center, maxLines: 2),
-                        ),
+                        Text('صور',
+                            style: GoogleFonts.cairo(
+                                fontSize: 9, color: const Color(0xFF2563EB),
+                                fontWeight: FontWeight.w700),
+                            textAlign: TextAlign.center),
                       ]),
                     ),
-                  )),
+                  ),
+                  // مستندات tile
+                  GestureDetector(
+                    onTap: () async {
+                      final picked = await showModalBottomSheet<String>(
+                        context: context,
+                        isScrollControlled: true,
+                        backgroundColor: Colors.transparent,
+                        builder: (_) => const _AllAppDocsPicker(),
+                      );
+                      if (picked != null && mounted) setState(() => _imagePath = picked);
+                    },
+                    child: Container(
+                      width: 72,
+                      margin: const EdgeInsets.only(left: 8),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF7C3AED).withValues(alpha: 0.1),
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(color: const Color(0xFF7C3AED).withValues(alpha: 0.4)),
+                      ),
+                      child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                        const Icon(Icons.folder_copy_rounded,
+                            color: Color(0xFF7C3AED), size: 26),
+                        const SizedBox(height: 5),
+                        Text('مستندات',
+                            style: GoogleFonts.cairo(
+                                fontSize: 9, color: const Color(0xFF7C3AED),
+                                fontWeight: FontWeight.w700),
+                            textAlign: TextAlign.center),
+                      ]),
+                    ),
+                  ),
                   // Camera tile
                   GestureDetector(
                     onTap: () async {
@@ -903,6 +978,135 @@ class _AllAppImagesPickerState extends State<_AllAppImagesPicker> {
                   color: selected ? Colors.white : Colors.black54)),
         ]),
       ),
+    );
+  }
+}
+
+// ── All App Docs Picker ───────────────────────────────────────────────────────
+// Shows every non-image file (PDFs, docs, etc.) saved across ALL app categories.
+
+class _AllAppDocsPicker extends StatefulWidget {
+  const _AllAppDocsPicker();
+
+  @override
+  State<_AllAppDocsPicker> createState() => _AllAppDocsPickerState();
+}
+
+class _AllAppDocsPickerState extends State<_AllAppDocsPicker> {
+  List<File> _docs = [];
+  bool _loading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    final all = await AppFilesService.getAllFiles();
+    final docs = all.where((f) {
+      final t = AppFilesService.typeOf(f);
+      return t == AppFileType.pdf || t == AppFileType.document || t == AppFileType.txt;
+    }).toList();
+    if (!mounted) return;
+    setState(() { _docs = docs; _loading = false; });
+  }
+
+  bool _isPdf(File f) => f.path.toLowerCase().endsWith('.pdf');
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      height: MediaQuery.of(context).size.height * 0.85,
+      decoration: const BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+      ),
+      child: Column(children: [
+        const SizedBox(height: 12),
+        Container(
+          width: 40, height: 4,
+          decoration: BoxDecoration(
+              color: Colors.grey.shade300,
+              borderRadius: BorderRadius.circular(2)),
+        ),
+        const SizedBox(height: 10),
+        Text('مستندات التطبيق',
+            style: GoogleFonts.cairo(fontSize: 18, fontWeight: FontWeight.w800)),
+        const SizedBox(height: 12),
+        if (_loading)
+          const Expanded(child: Center(
+              child: CircularProgressIndicator(color: Color(0xFF7C3AED))))
+        else if (_docs.isEmpty)
+          Expanded(
+            child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+              Icon(Icons.folder_open_rounded,
+                  size: 60, color: Colors.grey.shade300),
+              const SizedBox(height: 12),
+              Text('لا توجد مستندات محفوظة',
+                  style: GoogleFonts.cairo(fontSize: 14, color: Colors.black45)),
+              const SizedBox(height: 6),
+              Text('احفظ ملفات PDF أو مستندات في التطبيق أولاً',
+                  style: GoogleFonts.cairo(fontSize: 12, color: Colors.black38)),
+            ]),
+          )
+        else
+          Expanded(
+            child: GridView.builder(
+              padding: const EdgeInsets.fromLTRB(12, 0, 12, 24),
+              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: 3,
+                crossAxisSpacing: 6,
+                mainAxisSpacing: 6,
+              ),
+              itemCount: _docs.length,
+              itemBuilder: (_, i) {
+                final file = _docs[i];
+                final name = file.path.split('/').last;
+                return GestureDetector(
+                  onTap: () => Navigator.pop(context, file.path),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(10),
+                    child: Container(
+                      color: _isPdf(file)
+                          ? Colors.red.shade50
+                          : Colors.purple.shade50,
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(
+                            _isPdf(file)
+                                ? Icons.picture_as_pdf_rounded
+                                : Icons.insert_drive_file_rounded,
+                            color: _isPdf(file)
+                                ? Colors.red
+                                : const Color(0xFF7C3AED),
+                            size: 36,
+                          ),
+                          const SizedBox(height: 4),
+                          Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 4),
+                            child: Text(
+                              name,
+                              style: GoogleFonts.cairo(
+                                  fontSize: 9,
+                                  color: _isPdf(file)
+                                      ? Colors.red.shade700
+                                      : Colors.purple.shade700),
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              textAlign: TextAlign.center,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
+      ]),
     );
   }
 }

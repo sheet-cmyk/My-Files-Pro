@@ -9,6 +9,7 @@ import 'favorites_screen.dart';
 import 'pdf_editor_screen.dart';
 import 'word_editor_screen.dart';
 import 'alarm_screen.dart';
+import '../cv/screens/cv_template_picker_screen.dart';
 import '../services/alarm_service.dart';
 import '../widgets/animated_alarm_clock.dart';
 import 'settings_overlay.dart';
@@ -339,6 +340,8 @@ class _HomeScreenState extends State<HomeScreen>
                 _buildMergeButton(),
                 const SizedBox(height: 14),
                 _buildWordEditorButton(),
+                const SizedBox(height: 14),
+                _buildCvButton(),
                 const SizedBox(height: 20),
               ],
             ),
@@ -797,6 +800,58 @@ class _HomeScreenState extends State<HomeScreen>
                     color: const Color(0xFFE53935),
                     borderRadius: BorderRadius.circular(8)),
                 child: Text('PDF',
+                    style: GoogleFonts.roboto(
+                        fontSize: 10, fontWeight: FontWeight.w800,
+                        color: Colors.white)),
+              ),
+            ),
+          ]),
+        ]),
+      ),
+    );
+  }
+
+  Widget _buildCvButton() {
+    return GestureDetector(
+      onTap: () => CvBuilderEntry.open(context),
+      child: Container(
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: const Color(0xFFF0A86B).withValues(alpha: 0.5),
+          borderRadius: BorderRadius.circular(22),
+          border: Border.all(color: Colors.white.withValues(alpha: 0.5), width: 1.5),
+          boxShadow: [BoxShadow(
+              color: Colors.orange.withValues(alpha: 0.1),
+              blurRadius: 10, offset: const Offset(0, 4))],
+        ),
+        child: Row(mainAxisAlignment: MainAxisAlignment.end, children: [
+          Text(S.isAr ? 'إنشاء سيرة ذاتية' : 'Create CV',
+              style: GoogleFonts.cairo(
+                  fontSize: 17, fontWeight: FontWeight.w700, color: Colors.black87)),
+          const Spacer(),
+          Stack(clipBehavior: Clip.none, children: [
+            Container(
+              width: 52, height: 52,
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(14),
+                gradient: const LinearGradient(
+                  colors: [Color(0xFF1B3A6B), Color(0xFF2563EB)],
+                  begin: Alignment.topLeft, end: Alignment.bottomRight,
+                ),
+                boxShadow: [BoxShadow(
+                    color: Colors.indigo.withValues(alpha: 0.4),
+                    blurRadius: 10, offset: const Offset(0, 4))],
+              ),
+              child: const Icon(Icons.badge_rounded, color: Colors.white, size: 28),
+            ),
+            Positioned(
+              bottom: -4, right: -8,
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                decoration: BoxDecoration(
+                    color: const Color(0xFFD97706),
+                    borderRadius: BorderRadius.circular(8)),
+                child: Text('CV',
                     style: GoogleFonts.roboto(
                         fontSize: 10, fontWeight: FontWeight.w800,
                         color: Colors.white)),

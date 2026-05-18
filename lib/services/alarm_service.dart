@@ -136,29 +136,47 @@ class AlarmService {
             AndroidFlutterLocalNotificationsPlugin>()
         ?.requestNotificationsPermission();
 
+    // Explicit alarm channel — bypasses silent/DND mode on Android
+    await _fln
+        .resolvePlatformSpecificImplementation<
+            AndroidFlutterLocalNotificationsPlugin>()
+        ?.createNotificationChannel(const AndroidNotificationChannel(
+          'smart_alarms_v3',
+          'المنبهات الذكية',
+          description: 'تنبيهات المنبهات المجدولة',
+          importance: Importance.max,
+          playSound: true,
+          enableVibration: true,
+          showBadge: false,
+          sound: RawResourceAndroidNotificationSound('a1'),
+        ));
+
     await _loadCache();
   }
 
-  // Call this after the first frame (navigator is ready) to handle the case
-  // where the app was launched by tapping a notification while it was killed.
-  static Future<void> checkLaunchNotification() async {
+  // Called in main() BEFORE runApp — returns the alarm if app was launched
+  // directly by an alarm notification (so we can skip HomeScreen entirely).
+  static Future<AlarmModel?> checkLaunchNotification() async {
     final launch = await _fln.getNotificationAppLaunchDetails();
-    if (launch?.didNotificationLaunchApp == true &&
-        launch?.notificationResponse != null) {
-      _handleTap(launch!.notificationResponse!);
-    }
+    if (launch?.didNotificationLaunchApp != true) return null;
+    final response = launch?.notificationResponse;
+    if (response == null) return null;
+    return _resolveAndCancel(response);
   }
 
   static void _handleTap(NotificationResponse details) {
+    final alarm = _resolveAndCancel(details);
+    if (alarm != null) onAlarmTapped?.call(alarm);
+  }
+
+  static AlarmModel? _resolveAndCancel(NotificationResponse details) {
     final id = int.tryParse(details.payload ?? '');
-    if (id == null) return;
+    if (id == null) return null;
     final idx = _cache.indexWhere((a) => a.id == id);
-    if (idx == -1) return;
-    // Cancel the system notification sound immediately so AlarmRingScreen
-    // is the sole audio source.
+    if (idx == -1) return null;
     _fln.cancel(id);
-    _fln.cancel(200000 + id); // snooze notification if any
-    onAlarmTapped?.call(_cache[idx]);
+    _fln.cancel(200000 + id);
+    return _cache[idx];
   }
 
   // ── CRUD ──────────────────────────────────────────────────────────────────
@@ -272,7 +290,7 @@ class AlarmService {
           styleInfo = BigPictureStyleInformation(
             FilePathAndroidBitmap(alarm.imagePath!),
             largeIcon: FilePathAndroidBitmap(alarm.imagePath!),
-            contentTitle: '🔔 ${alarm.label}',
+            contentTitle: alarm.label,
             summaryText: body,
             hideExpandedLargeIcon: false,
           );
@@ -281,7 +299,7 @@ class AlarmService {
     }
 
     final androidDetails = AndroidNotificationDetails(
-      'smart_alarms_v2',
+      'smart_alarms_v3',
       'المنبهات الذكية',
       channelDescription: 'تنبيهات المنبهات المجدولة',
       importance: Importance.max,
@@ -291,6 +309,8 @@ class AlarmService {
       sound: sound,
       fullScreenIntent: true,
       autoCancel: true,
+      showWhen: false,
+      channelShowBadge: false,
       category: AndroidNotificationCategory.alarm,
       audioAttributesUsage: AudioAttributesUsage.alarm,
       styleInformation: styleInfo,
@@ -298,7 +318,7 @@ class AlarmService {
 
     await _fln.zonedSchedule(
       alarm.id,
-      '🔔 ${alarm.label}',
+      alarm.label,
       body,
       tzScheduled,
       NotificationDetails(android: androidDetails),
@@ -337,7 +357,7 @@ class AlarmService {
     final sound = _resolveSound(alarm.ringtonePath);
 
     final androidDetails = AndroidNotificationDetails(
-      'smart_alarms_v2',
+      'smart_alarms_v3',
       'المنبهات الذكية',
       channelDescription: 'تنبيهات المنبهات المجدولة',
       importance: Importance.max,
@@ -352,7 +372,7 @@ class AlarmService {
 
     await _fln.zonedSchedule(
       snoozeId,
-      '⏰ ${alarm.label}',
+      alarm.label,
       'تذكير مؤجل ($minutes دقائق)',
       snoozed,
       NotificationDetails(android: androidDetails),

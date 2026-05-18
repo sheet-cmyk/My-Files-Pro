@@ -13,6 +13,7 @@ import 'services/storage_service.dart';
 import 'services/locale_service.dart';
 import 'services/biometric_service.dart';
 import 'services/alarm_service.dart';
+import 'screens/alarm_ring_screen.dart';
 import 'l10n/strings.dart';
 
 final GlobalKey<NavigatorState> appNavigatorKey = GlobalKey<NavigatorState>();
@@ -24,19 +25,25 @@ void main() async {
   await BiometricService.init();
   await StorageService.initFolders();
   await AlarmService.init();
+
+  // Check BEFORE runApp — if launched by alarm notification, open ring screen
+  // directly without flashing HomeScreen first.
+  final launchAlarm = await AlarmService.checkLaunchNotification();
+
   SystemChrome.setSystemUIOverlayStyle(
     const SystemUiOverlayStyle(
       statusBarColor: Colors.transparent,
       statusBarIconBrightness: Brightness.dark,
     ),
   );
-  runApp(const FileManagerApp());
+  runApp(FileManagerApp(launchAlarm: launchAlarm));
 }
 
 // ─── Root App ─────────────────────────────────────────────────────────────────
 
 class FileManagerApp extends StatefulWidget {
-  const FileManagerApp({super.key});
+  final AlarmModel? launchAlarm;
+  const FileManagerApp({super.key, this.launchAlarm});
 
   @override
   State<FileManagerApp> createState() => _FileManagerAppState();
@@ -84,7 +91,9 @@ class _FileManagerAppState extends State<FileManagerApp> {
         textTheme: GoogleFonts.cairoTextTheme(),
         useMaterial3: true,
       ),
-      home: const MainNavigationScreen(),
+      home: widget.launchAlarm != null
+          ? AlarmRingScreen(alarm: widget.launchAlarm!)
+          : const MainNavigationScreen(),
     );
   }
 }
@@ -111,6 +120,14 @@ class _MainNavigationScreenState extends State<MainNavigationScreen>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _screens = [HomeScreen(), FoldersScreen()];
+
+    AlarmService.onAlarmTapped = (alarm) {
+      appNavigatorKey.currentState?.push(MaterialPageRoute(
+        builder: (_) => AlarmRingScreen(alarm: alarm),
+        fullscreenDialog: true,
+      ));
+    };
+
     WidgetsBinding.instance.addPostFrameCallback((_) => _checkLock());
     LocaleService.notifier.addListener(_rebuild);
   }

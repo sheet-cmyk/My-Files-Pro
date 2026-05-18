@@ -3,6 +3,7 @@ import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:syncfusion_flutter_pdfviewer/pdfviewer.dart';
 import '../services/alarm_service.dart';
 
 class AlarmRingScreen extends StatefulWidget {
@@ -38,6 +39,15 @@ class _AlarmRingScreenState extends State<AlarmRingScreen>
 
   Future<void> _startRingtone() async {
     try {
+      // Alarm audio context bypasses silent/DND mode on Android
+      await _player.setAudioContext(AudioContext(
+        android: AudioContextAndroid(
+          audioMode: AndroidAudioMode.normal,
+          contentType: AndroidContentType.sonification,
+          usageType: AndroidUsageType.alarm,
+          audioFocus: AndroidAudioFocus.gain,
+        ),
+      ));
       await _player.setReleaseMode(ReleaseMode.loop);
       final path = widget.alarm.ringtonePath;
       if (path == 'default') {
@@ -94,9 +104,102 @@ class _AlarmRingScreenState extends State<AlarmRingScreen>
   @override
   Widget build(BuildContext context) {
     final alarm = widget.alarm;
-    final hasImage =
-        alarm.imagePath != null && File(alarm.imagePath!).existsSync();
+    final path  = alarm.imagePath;
+    final fileExists = path != null && File(path).existsSync();
+    final isPdf = fileExists && path.toLowerCase().endsWith('.pdf');
 
+    if (isPdf) return _buildPdfScreen(alarm, path);
+    return _buildImageScreen(alarm, fileExists ? path : null);
+  }
+
+  // ── PDF ring screen ────────────────────────────────────────────────────────
+
+  Widget _buildPdfScreen(AlarmModel alarm, String pdfPath) {
+    return Directionality(
+      textDirection: TextDirection.rtl,
+      child: Scaffold(
+        backgroundColor: Colors.grey.shade100,
+        // ── Top bar ────────────────────────────────────────────────────────
+        appBar: PreferredSize(
+          preferredSize: const Size.fromHeight(72),
+          child: Container(
+            decoration: const BoxDecoration(
+              gradient: LinearGradient(
+                colors: [Color(0xFFE8904A), Color(0xFF6B2D00)],
+              ),
+            ),
+            child: SafeArea(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                child: Row(children: [
+                  // Pulsing bell
+                  ScaleTransition(
+                    scale: _scale,
+                    child: Container(
+                      width: 44, height: 44,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: Colors.white.withValues(alpha: 0.2),
+                        border: Border.all(
+                            color: Colors.white.withValues(alpha: 0.5), width: 1.5),
+                      ),
+                      child: const Icon(Icons.alarm_rounded,
+                          color: Colors.white, size: 24),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Text(alarm.displayTime,
+                            style: GoogleFonts.cairo(
+                                fontSize: 28,
+                                fontWeight: FontWeight.w900,
+                                color: Colors.white,
+                                height: 1.1)),
+                        Text(alarm.label,
+                            style: GoogleFonts.cairo(
+                                fontSize: 13,
+                                color: Colors.white.withValues(alpha: 0.85),
+                                fontWeight: FontWeight.w600),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis),
+                      ],
+                    ),
+                  ),
+                  // Action buttons inline
+                  _SmallActionButton(
+                    icon: Icons.snooze_rounded,
+                    label: 'تأجيل',
+                    onTap: _showSnoozePicker,
+                  ),
+                  const SizedBox(width: 10),
+                  _SmallActionButton(
+                    icon: Icons.alarm_off_rounded,
+                    label: 'إيقاف',
+                    color: Colors.red.shade300,
+                    onTap: _stop,
+                  ),
+                ]),
+              ),
+            ),
+          ),
+        ),
+        // ── PDF viewer fills remaining screen ──────────────────────────────
+        body: SfPdfViewer.file(
+          File(pdfPath),
+          canShowScrollHead: true,
+          canShowScrollStatus: true,
+        ),
+      ),
+    );
+  }
+
+  // ── Image / gradient ring screen (original) ────────────────────────────────
+
+  Widget _buildImageScreen(AlarmModel alarm, String? imagePath) {
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Scaffold(
@@ -104,9 +207,9 @@ class _AlarmRingScreenState extends State<AlarmRingScreen>
           fit: StackFit.expand,
           children: [
             // Background
-            if (hasImage)
+            if (imagePath != null)
               Image.file(
-                File(alarm.imagePath!),
+                File(imagePath),
                 fit: BoxFit.cover,
                 errorBuilder: (_, __, ___) => _gradientBg(),
               )
@@ -217,43 +320,36 @@ class _AlarmRingScreenState extends State<AlarmRingScreen>
 
                   const Spacer(flex: 3),
 
-                  // ── Action buttons ──────────────────────────────────────
+                  // ── Action buttons ────────────────────────────────────
                   Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      // Snooze
                       _SnoozeButton(onTap: _showSnoozePicker),
                       const SizedBox(width: 40),
-                      // Stop
                       _StopButton(onTap: _stop),
                     ],
                   ),
                   const SizedBox(height: 12),
 
-                  // Labels
                   Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
                       SizedBox(
                         width: 90,
-                        child: Text(
-                          'تأجيل',
-                          style: GoogleFonts.cairo(
-                              fontSize: 13,
-                              color: Colors.white.withValues(alpha: 0.7)),
-                          textAlign: TextAlign.center,
-                        ),
+                        child: Text('تأجيل',
+                            style: GoogleFonts.cairo(
+                                fontSize: 13,
+                                color: Colors.white.withValues(alpha: 0.7)),
+                            textAlign: TextAlign.center),
                       ),
                       const SizedBox(width: 40),
                       SizedBox(
                         width: 90,
-                        child: Text(
-                          'إيقاف',
-                          style: GoogleFonts.cairo(
-                              fontSize: 13,
-                              color: Colors.white.withValues(alpha: 0.7)),
-                          textAlign: TextAlign.center,
-                        ),
+                        child: Text('إيقاف',
+                            style: GoogleFonts.cairo(
+                                fontSize: 13,
+                                color: Colors.white.withValues(alpha: 0.7)),
+                            textAlign: TextAlign.center),
                       ),
                     ],
                   ),
@@ -426,6 +522,47 @@ class _SnoozePicker extends StatelessWidget {
                     color: const Color(0xFFE8904A))),
           ],
         ),
+      ),
+    );
+  }
+}
+
+// ── Small action button (used in PDF top bar) ─────────────────────────────────
+
+class _SmallActionButton extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+  final Color? color;
+
+  const _SmallActionButton({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+    this.color,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final c = color ?? Colors.white.withValues(alpha: 0.85);
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        decoration: BoxDecoration(
+          color: Colors.white.withValues(alpha: 0.18),
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: Colors.white.withValues(alpha: 0.4)),
+        ),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Icon(icon, color: c, size: 22),
+          const SizedBox(height: 2),
+          Text(label,
+              style: GoogleFonts.cairo(
+                  fontSize: 10,
+                  fontWeight: FontWeight.w700,
+                  color: c)),
+        ]),
       ),
     );
   }

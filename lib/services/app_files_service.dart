@@ -1,7 +1,7 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
-import 'package:path_provider/path_provider.dart';
 import 'package:path/path.dart' as p;
+import 'storage_service.dart';
 
 enum AppFileType { image, pdf, txt, document, archive, other }
 
@@ -24,23 +24,29 @@ const Map<String, CatMeta> kCategories = {
   'miscellaneous':        CatMeta('منوعات',            'Miscellaneous',        Icons.category_rounded,         Color(0xFF009688)),
 };
 
-class AppFilesService {
-  static Future<Directory> _root() async =>
-      getApplicationDocumentsDirectory();
+// Maps English category keys → Arabic folder names used by StorageService
+const _kCategoryFolderMap = {
+  'photos':               'الصور',
+  'bills':                'فواتير',
+  'private_appointments': 'مواعيدي الخاصة',
+  'workpapers':           'أوراق عمل',
+  'doctor_appointments':  'مواعيد طبيب',
+  'miscellaneous':        'منوعات',
+};
 
+class AppFilesService {
   // ── Categories ────────────────────────────────────────────────────────────
 
   static Future<void> initCategories() async {
-    final root = await _root();
-    for (final key in kCategories.keys) {
-      final d = Directory(p.join(root.path, key));
-      if (!d.existsSync()) await d.create(recursive: true);
-    }
+    // Ensure hafiza/ subdirs exist (StorageService owns the folder layout)
+    await StorageService.initFolders();
   }
 
+  // Returns the hafiza/{arabicName}/ dir for a given category key
   static Future<Directory> getCategoryDir(String key) async {
-    final root = await _root();
-    final d = Directory(p.join(root.path, key));
+    final root  = await StorageService.getRootDir();
+    final name  = _kCategoryFolderMap[key] ?? key;
+    final d     = Directory(p.join(root.path, name));
     if (!d.existsSync()) await d.create(recursive: true);
     return d;
   }
@@ -52,23 +58,23 @@ class AppFilesService {
     ];
   }
 
-  // ── All app files (flat scan across all categories) ───────────────────────
+  // ── All app files — scans entire hafiza/ tree ─────────────────────────────
 
   static Future<List<File>> getAllFiles() async {
     try {
-      await initCategories();
-      final root = await _root();
+      final root = await StorageService.getRootDir();
       if (!root.existsSync()) return [];
-      return root
+      final files = root
           .listSync(recursive: true)
           .whereType<File>()
           .where((f) {
             final name = p.basename(f.path);
-            return !name.startsWith('.') && name != '.keep';
+            return !name.startsWith('.');
           })
           .toList()
         ..sort((a, b) =>
             b.statSync().modified.compareTo(a.statSync().modified));
+      return files;
     } catch (_) {
       return [];
     }
