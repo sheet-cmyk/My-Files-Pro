@@ -12,7 +12,7 @@ class FilesManagerScreen extends StatefulWidget {
   State<FilesManagerScreen> createState() => _FilesManagerScreenState();
 }
 
-class _FilesManagerScreenState extends State<FilesManagerScreen> {
+class _FilesManagerScreenState extends State<FilesManagerScreen> with LocaleAware<FilesManagerScreen> {
   Map<String, int> _counts = {};
   bool _loading = true;
 

@@ -18,7 +18,7 @@ class CloudScreen extends StatefulWidget {
   State<CloudScreen> createState() => _CloudScreenState();
 }
 
-class _CloudScreenState extends State<CloudScreen> {
+class _CloudScreenState extends State<CloudScreen> with LocaleAware<CloudScreen> {
   bool _loading = true;
 
   // null = root level

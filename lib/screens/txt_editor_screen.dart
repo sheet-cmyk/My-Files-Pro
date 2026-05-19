@@ -13,7 +13,7 @@ class TxtEditorScreen extends StatefulWidget {
   State<TxtEditorScreen> createState() => _TxtEditorScreenState();
 }
 
-class _TxtEditorScreenState extends State<TxtEditorScreen> {
+class _TxtEditorScreenState extends State<TxtEditorScreen> with LocaleAware<TxtEditorScreen> {
   late TextEditingController _ctrl;
   bool _loading   = true;
   bool _modified  = false;

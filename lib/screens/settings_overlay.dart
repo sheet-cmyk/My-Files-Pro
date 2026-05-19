@@ -140,7 +140,7 @@ class _SettingsOverlayState extends State<SettingsOverlay>
               const Text('👈', style: TextStyle(fontSize: 15)),
               const SizedBox(width: 8),
               Text(
-                S.isAr ? 'اختار أيقونة المنبه' : 'Pick Alarm Icon',
+                S.isAr ? 'اختار أيقونة المنبه' : S.isDe ? 'Alarm-Symbol wählen' : 'Pick Alarm Icon',
                 style: GoogleFonts.cairo(
                   color: Colors.white,
                   fontSize: 13,
@@ -301,20 +301,45 @@ class _SettingsOverlayState extends State<SettingsOverlay>
   // ─── Language ─────────────────────────────────────────────────────────────
 
   Widget _buildLanguageRow() {
-    final isAr = S.isAr;
-    return _Card(
-      icon: '🌐',
-      title: S.language,
-      child: Container(
-        padding: const EdgeInsets.all(3),
-        decoration: BoxDecoration(
-          color: Colors.white.withValues(alpha: 0.1),
-          borderRadius: BorderRadius.circular(12),
-        ),
-        child: Row(mainAxisSize: MainAxisSize.min, children: [
-          _LangTab('العربية', isAr, () => LocaleService.setLocale('ar')),
-          _LangTab('English', !isAr, () => LocaleService.setLocale('en')),
-        ]),
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.07),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.13), width: 1),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.end,
+            children: [
+              Text(S.language,
+                  style: GoogleFonts.cairo(
+                      color: Colors.white,
+                      fontSize: 15,
+                      fontWeight: FontWeight.w700)),
+              const SizedBox(width: 10),
+              const Text('🌐', style: TextStyle(fontSize: 20)),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Container(
+            padding: const EdgeInsets.all(3),
+            decoration: BoxDecoration(
+              color: Colors.white.withValues(alpha: 0.1),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Row(children: [
+              Expanded(child: _LangTab('العربية', S.isAr,
+                  () => LocaleService.setLocale('ar'))),
+              Expanded(child: _LangTab('English', !S.isAr && !S.isDe,
+                  () => LocaleService.setLocale('en'))),
+              Expanded(child: _LangTab('Deutsch', S.isDe,
+                  () => LocaleService.setLocale('de'))),
+            ]),
+          ),
+        ],
       ),
     );
   }
@@ -479,13 +504,14 @@ class _LangTab extends StatelessWidget {
       onTap: onTap,
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 200),
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
         decoration: BoxDecoration(
           color: selected ? const Color(0xFFE8904A) : Colors.transparent,
           borderRadius: BorderRadius.circular(9),
         ),
         child: Text(
           label,
+          textAlign: TextAlign.center,
           style: GoogleFonts.cairo(
             color: selected ? Colors.white : Colors.white54,
             fontWeight: FontWeight.w700,

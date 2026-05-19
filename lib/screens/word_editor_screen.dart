@@ -33,7 +33,7 @@ class WordEditorScreen extends StatefulWidget {
 
 // ── State ─────────────────────────────────────────────────────────────────────
 
-class _WordEditorScreenState extends State<WordEditorScreen> {
+class _WordEditorScreenState extends State<WordEditorScreen> with LocaleAware<WordEditorScreen> {
   late quill.QuillController _ctrl;
   final FocusNode _focus = FocusNode();
   final ScrollController _scroll = ScrollController();

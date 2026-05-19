@@ -78,7 +78,17 @@ class _FileManagerAppState extends State<FileManagerApp> {
         Locale('ar'),
         Locale('en'),
         Locale('en', 'US'),
+        Locale('de'),
       ],
+      localeResolutionCallback: (locale, supported) {
+        if (locale == null) return supported.first;
+        final code = locale.languageCode;
+        if (['ar', 'en', 'de'].contains(code)) {
+          return supported.firstWhere((l) => l.languageCode == code,
+              orElse: () => const Locale('en'));
+        }
+        return const Locale('en');
+      },
       localizationsDelegates: const [
         GlobalMaterialLocalizations.delegate,
         GlobalWidgetsLocalizations.delegate,

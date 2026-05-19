@@ -4,6 +4,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
 import '../models/cv_model.dart';
 import '../providers/cv_provider.dart';
+import '../../l10n/strings.dart';
 import 'cv_editor_screen.dart';
 
 // ── Entry point (wraps Provider) ──────────────────────────────────────────────
@@ -31,7 +32,8 @@ class CvTemplatePickerScreen extends StatefulWidget {
   State<CvTemplatePickerScreen> createState() => _CvTemplatePickerScreenState();
 }
 
-class _CvTemplatePickerScreenState extends State<CvTemplatePickerScreen> {
+class _CvTemplatePickerScreenState extends State<CvTemplatePickerScreen>
+    with LocaleAware<CvTemplatePickerScreen> {
   int _selected = 0;
 
   void _proceed() {
@@ -50,13 +52,13 @@ class _CvTemplatePickerScreenState extends State<CvTemplatePickerScreen> {
   @override
   Widget build(BuildContext context) {
     return Directionality(
-      textDirection: TextDirection.rtl,
+      textDirection: S.textDir,
       child: Scaffold(
         backgroundColor: const Color(0xFFF5C88A),
         appBar: AppBar(
           backgroundColor: const Color(0xFFE8904A),
           foregroundColor: Colors.white,
-          title: Text('اختر قالب السيرة الذاتية',
+          title: Text(S.chooseTemplate,
               style: GoogleFonts.cairo(fontWeight: FontWeight.w800)),
           centerTitle: true,
           elevation: 0,
@@ -69,7 +71,7 @@ class _CvTemplatePickerScreenState extends State<CvTemplatePickerScreen> {
               padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
               width: double.infinity,
               child: Text(
-                '5 قوالب ألمانية احترافية — اختر ما يناسبك',
+                S.templatesSubtitle,
                 style: GoogleFonts.cairo(
                     color: Colors.white70, fontSize: 13),
                 textAlign: TextAlign.center,
@@ -105,7 +107,7 @@ class _CvTemplatePickerScreenState extends State<CvTemplatePickerScreen> {
           child: FilledButton.icon(
             onPressed: _proceed,
             icon: const Icon(Icons.edit_document, size: 20),
-            label: Text('ابدأ بتعبئة البيانات',
+            label: Text(S.startFilling,
                 style: GoogleFonts.cairo(fontSize: 16, fontWeight: FontWeight.w800)),
             style: FilledButton.styleFrom(
               backgroundColor: const Color(0xFFE8904A),
@@ -199,7 +201,7 @@ class _TemplateCard extends StatelessWidget {
                       ),
                       const SizedBox(width: 8),
                       Expanded(
-                        child: Text(info.nameAr,
+                        child: Text(S.isAr ? info.nameAr : info.nameEn,
                             style: GoogleFonts.cairo(
                                 fontSize: 15,
                                 fontWeight: FontWeight.w800,
@@ -207,11 +209,12 @@ class _TemplateCard extends StatelessWidget {
                       ),
                     ]),
                     const SizedBox(height: 4),
-                    Text(info.nameEn,
-                        style: GoogleFonts.roboto(
-                            fontSize: 11, color: Colors.black38)),
-                    const SizedBox(height: 8),
-                    Text(info.descriptionAr,
+                    if (S.isAr)
+                      Text(info.nameEn,
+                          style: GoogleFonts.roboto(
+                              fontSize: 11, color: Colors.black38)),
+                    if (S.isAr) const SizedBox(height: 8),
+                    if (S.isAr) Text(info.descriptionAr,
                         style: GoogleFonts.cairo(
                             fontSize: 12, color: Colors.black54, height: 1.4)),
                     const SizedBox(height: 10),
@@ -220,7 +223,7 @@ class _TemplateCard extends StatelessWidget {
                         Icon(Icons.check_circle_rounded,
                             color: accent, size: 18),
                         const SizedBox(width: 5),
-                        Text('محدد',
+                        Text(S.selectedLabel,
                             style: GoogleFonts.cairo(
                                 fontSize: 12,
                                 fontWeight: FontWeight.w700,

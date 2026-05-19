@@ -12,7 +12,7 @@ class AppLockScreen extends StatefulWidget {
 }
 
 class _AppLockScreenState extends State<AppLockScreen>
-    with TickerProviderStateMixin {
+    with TickerProviderStateMixin, LocaleAware<AppLockScreen> {
   late final AnimationController _pulseCtrl;
   late final Animation<double> _pulseAnim;
   late final AnimationController _fadeCtrl;

@@ -13,7 +13,7 @@ class MegaLoginScreen extends StatefulWidget {
   State<MegaLoginScreen> createState() => _MegaLoginScreenState();
 }
 
-class _MegaLoginScreenState extends State<MegaLoginScreen> {
+class _MegaLoginScreenState extends State<MegaLoginScreen> with LocaleAware<MegaLoginScreen> {
   final _emailCtrl = TextEditingController();
   final _passCtrl  = TextEditingController();
   bool _loading    = false;

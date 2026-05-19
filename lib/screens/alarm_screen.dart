@@ -16,8 +16,10 @@ String _fmtTime(int hour, int minute, bool use24h) {
   if (use24h) {
     return '${hour.toString().padLeft(2, '0')}:$mm';
   }
-  final h   = hour % 12 == 0 ? 12 : hour % 12;
-  final ampm = hour < 12 ? 'ص' : 'م';
+  final h    = hour % 12 == 0 ? 12 : hour % 12;
+  final ampm = S.isAr
+      ? (hour < 12 ? 'ص' : 'م')
+      : (hour < 12 ? 'AM' : 'PM');
   return '${h.toString().padLeft(2, '0')}:$mm $ampm';
 }
 
@@ -58,7 +60,7 @@ class AlarmScreen extends StatefulWidget {
   State<AlarmScreen> createState() => _AlarmScreenState();
 }
 
-class _AlarmScreenState extends State<AlarmScreen> {
+class _AlarmScreenState extends State<AlarmScreen> with LocaleAware<AlarmScreen> {
   List<AlarmModel> _alarms = [];
   bool _use24h = true;
 
@@ -116,8 +118,8 @@ class _AlarmScreenState extends State<AlarmScreen> {
       context: context,
       builder: (_) => AlertDialog(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: Text('حذف المنبه', style: GoogleFonts.cairo(fontWeight: FontWeight.w700)),
-        content: Text('هل تريد حذف "${alarm.label}"؟', style: GoogleFonts.cairo()),
+        title: Text(S.deleteAlarm, style: GoogleFonts.cairo(fontWeight: FontWeight.w700)),
+        content: Text(S.deleteAlarmConfirm(alarm.label), style: GoogleFonts.cairo()),
         actions: [
           TextButton(onPressed: () => Navigator.pop(context, false),
               child: Text(S.cancel, style: GoogleFonts.cairo())),
@@ -139,7 +141,7 @@ class _AlarmScreenState extends State<AlarmScreen> {
   @override
   Widget build(BuildContext context) {
     return Directionality(
-      textDirection: TextDirection.rtl,
+      textDirection: S.textDir,
       child: Scaffold(
         backgroundColor: const Color(0xFFF5C88A),
         appBar: _buildAppBar(),
@@ -149,7 +151,7 @@ class _AlarmScreenState extends State<AlarmScreen> {
                 backgroundColor: const Color(0xFFE8904A),
                 foregroundColor: Colors.white,
                 icon: const Icon(Icons.add_alarm_rounded),
-                label: Text('منبه جديد', style: GoogleFonts.cairo(fontWeight: FontWeight.w700)),
+                label: Text(S.newAlarmBtn, style: GoogleFonts.cairo(fontWeight: FontWeight.w700)),
                 onPressed: () => _showEditor(),
               )
             : null,
@@ -165,7 +167,7 @@ class _AlarmScreenState extends State<AlarmScreen> {
     return AppBar(
       backgroundColor: const Color(0xFFE8904A),
       foregroundColor: Colors.white,
-      title: Text('المنبهات الذكية',
+      title: Text(S.smartAlarms,
           style: GoogleFonts.cairo(fontWeight: FontWeight.w800, color: Colors.white)),
       bottom: PreferredSize(
         preferredSize: const Size.fromHeight(6),
@@ -227,7 +229,7 @@ class _AlarmScreenState extends State<AlarmScreen> {
                 style: GoogleFonts.cairo(
                     fontSize: 13, fontWeight: FontWeight.w700,
                     color: count >= AlarmService.maxAlarms ? Colors.yellow : Colors.white)),
-            Text('منبه', style: GoogleFonts.cairo(fontSize: 10, color: Colors.white70)),
+            Text(S.alarmUnit, style: GoogleFonts.cairo(fontSize: 10, color: Colors.white70)),
           ]),
         ),
       ],
@@ -238,10 +240,10 @@ class _AlarmScreenState extends State<AlarmScreen> {
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           const Icon(Icons.alarm_off_rounded, size: 72, color: Color(0xFFE8904A)),
           const SizedBox(height: 12),
-          Text('لا توجد منبهات بعد',
+          Text(S.noAlarms,
               style: GoogleFonts.cairo(fontSize: 18, fontWeight: FontWeight.w700, color: Colors.black54)),
           const SizedBox(height: 6),
-          Text('اضغط + لإضافة منبه جديد',
+          Text(S.addAlarmHint,
               style: GoogleFonts.cairo(fontSize: 13, color: Colors.black38)),
         ]),
       );
@@ -359,7 +361,7 @@ class _AlarmScreenState extends State<AlarmScreen> {
             IconButton(
               icon: const Icon(Icons.delete_outline_rounded,
                   color: Colors.red, size: 22),
-              tooltip: 'حذف',
+              tooltip: S.delete,
               onPressed: () => _delete(alarm),
             ),
 
@@ -392,7 +394,8 @@ class _AlarmEditor extends StatefulWidget {
   State<_AlarmEditor> createState() => _AlarmEditorState();
 }
 
-class _AlarmEditorState extends State<_AlarmEditor> {
+class _AlarmEditorState extends State<_AlarmEditor>
+    with LocaleAware<_AlarmEditor> {
   late TextEditingController _labelCtrl;
   late int    _hour;
   late int    _minute;
@@ -403,13 +406,13 @@ class _AlarmEditorState extends State<_AlarmEditor> {
   final AudioPlayer _player = AudioPlayer();
   String? _playingTone;
 
-  static const _builtinTones = [
-    ('default',  'نغمة الجهاز',  Icons.phone_android_rounded),
-    ('asset:a1', 'نغمة 1',       Icons.music_note_rounded),
-    ('asset:a2', 'نغمة 2',       Icons.music_note_rounded),
-    ('asset:a3', 'نغمة 3',       Icons.music_note_rounded),
-    ('asset:a4', 'نغمة 4',       Icons.music_note_rounded),
-    ('asset:a5', 'نغمة 5',       Icons.music_note_rounded),
+  List<(String, String, IconData)> get _builtinTones => [
+    ('default',  S.deviceTone,  Icons.phone_android_rounded),
+    ('asset:a1', S.toneName(1), Icons.music_note_rounded),
+    ('asset:a2', S.toneName(2), Icons.music_note_rounded),
+    ('asset:a3', S.toneName(3), Icons.music_note_rounded),
+    ('asset:a4', S.toneName(4), Icons.music_note_rounded),
+    ('asset:a5', S.toneName(5), Icons.music_note_rounded),
   ];
 
   @override
@@ -475,7 +478,7 @@ class _AlarmEditorState extends State<_AlarmEditor> {
       context: context,
       initialTime: TimeOfDay(hour: _hour, minute: _minute),
       builder: (ctx, child) => Directionality(
-        textDirection: TextDirection.rtl,
+        textDirection: S.textDir,
         child: MediaQuery(
           data: MediaQuery.of(ctx).copyWith(
             alwaysUse24HourFormat: widget.use24h,
@@ -492,7 +495,7 @@ class _AlarmEditorState extends State<_AlarmEditor> {
     final label = _labelCtrl.text.trim();
     if (label.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('أدخل اسم المنبه', style: GoogleFonts.cairo()),
+        SnackBar(content: Text(S.enterAlarmName, style: GoogleFonts.cairo()),
             backgroundColor: Colors.red),
       );
       return;
@@ -516,7 +519,7 @@ class _AlarmEditorState extends State<_AlarmEditor> {
     final timeStr = _fmtTime(_hour, _minute, widget.use24h);
 
     return Directionality(
-      textDirection: TextDirection.rtl,
+      textDirection: S.textDir,
       child: Container(
         decoration: const BoxDecoration(
           color: Colors.white,
@@ -533,7 +536,7 @@ class _AlarmEditorState extends State<_AlarmEditor> {
                     borderRadius: BorderRadius.circular(2)))),
             const SizedBox(height: 16),
 
-            Text(widget.existing == null ? 'منبه جديد' : 'تعديل المنبه',
+            Text(widget.existing == null ? S.newAlarm : S.editAlarm,
                 style: GoogleFonts.cairo(fontSize: 20, fontWeight: FontWeight.w800),
                 textAlign: TextAlign.center),
             const SizedBox(height: 20),
@@ -553,7 +556,7 @@ class _AlarmEditorState extends State<_AlarmEditor> {
                       style: GoogleFonts.cairo(
                           fontSize: 52, fontWeight: FontWeight.w900,
                           color: const Color(0xFFE8904A), height: 1.0)),
-                  Text('اضغط لتغيير الوقت',
+                  Text(S.tapChangeTime,
                       style: GoogleFonts.cairo(fontSize: 12, color: Colors.black45)),
                 ]),
               ),
@@ -565,7 +568,7 @@ class _AlarmEditorState extends State<_AlarmEditor> {
               controller: _labelCtrl,
               style: GoogleFonts.cairo(),
               decoration: InputDecoration(
-                labelText: 'اسم المنبه',
+                labelText: S.alarmNameLabel,
                 labelStyle: GoogleFonts.cairo(),
                 prefixIcon: const Icon(Icons.label_rounded, color: Color(0xFFE8904A)),
                 border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
@@ -577,19 +580,22 @@ class _AlarmEditorState extends State<_AlarmEditor> {
             const SizedBox(height: 14),
 
             // Reminder selector
-            Text('التذكير المسبق', style: GoogleFonts.cairo(fontWeight: FontWeight.w700, fontSize: 14)),
+            Text(S.earlyReminder, style: GoogleFonts.cairo(fontWeight: FontWeight.w700, fontSize: 14)),
             const SizedBox(height: 8),
-            Row(children: [
-              _reminderChip('عند الموعد', 0),
-              const SizedBox(width: 8),
-              _reminderChip('قبل 3 ساعات', 180),
-              const SizedBox(width: 8),
-              _reminderChip('قبل 4 ساعات', 240),
-            ]),
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(children: [
+                _reminderChip(S.atTime, 0),
+                const SizedBox(width: 8),
+                _reminderChip(S.before3Hours, 180),
+                const SizedBox(width: 8),
+                _reminderChip(S.before4Hours, 240),
+              ]),
+            ),
             const SizedBox(height: 14),
 
             // Ringtone picker
-            Text('نغمة المنبه', style: GoogleFonts.cairo(fontWeight: FontWeight.w700, fontSize: 14)),
+            Text(S.alarmTone, style: GoogleFonts.cairo(fontWeight: FontWeight.w700, fontSize: 14)),
             const SizedBox(height: 8),
             SingleChildScrollView(
               scrollDirection: Axis.horizontal,
@@ -652,7 +658,7 @@ class _AlarmEditorState extends State<_AlarmEditor> {
                   onPressed: _pickDeviceTone,
                   icon: const Icon(Icons.folder_open_rounded,
                       size: 15, color: Color(0xFFE8904A)),
-                  label: Text('من الجهاز',
+                  label: Text(S.fromDevice,
                       style: GoogleFonts.cairo(
                           fontSize: 12, color: const Color(0xFFE8904A))),
                   style: OutlinedButton.styleFrom(
@@ -683,7 +689,7 @@ class _AlarmEditorState extends State<_AlarmEditor> {
             const SizedBox(height: 14),
 
             // File attachment — categories + camera
-            Text('ملف مرتبط', style: GoogleFonts.cairo(fontWeight: FontWeight.w700, fontSize: 14)),
+            Text(S.attachedFile, style: GoogleFonts.cairo(fontWeight: FontWeight.w700, fontSize: 14)),
             const SizedBox(height: 8),
             if (_imagePath != null) ...[
               Row(children: [
@@ -725,7 +731,7 @@ class _AlarmEditorState extends State<_AlarmEditor> {
                         const Icon(Icons.photo_library_rounded,
                             color: Color(0xFF2563EB), size: 26),
                         const SizedBox(height: 5),
-                        Text('صور',
+                        Text(S.photosLabel,
                             style: GoogleFonts.cairo(
                                 fontSize: 9, color: const Color(0xFF2563EB),
                                 fontWeight: FontWeight.w700),
@@ -756,7 +762,7 @@ class _AlarmEditorState extends State<_AlarmEditor> {
                         const Icon(Icons.folder_copy_rounded,
                             color: Color(0xFF7C3AED), size: 26),
                         const SizedBox(height: 5),
-                        Text('مستندات',
+                        Text(S.documentsLabel,
                             style: GoogleFonts.cairo(
                                 fontSize: 9, color: const Color(0xFF7C3AED),
                                 fontWeight: FontWeight.w700),
@@ -784,7 +790,7 @@ class _AlarmEditorState extends State<_AlarmEditor> {
                         const Icon(Icons.camera_alt_rounded,
                             color: Color(0xFFE8904A), size: 26),
                         const SizedBox(height: 5),
-                        Text('التقاط صورة',
+                        Text(S.takePhoto,
                             style: GoogleFonts.cairo(
                                 fontSize: 9, color: const Color(0xFFE8904A),
                                 fontWeight: FontWeight.w700),
@@ -801,7 +807,7 @@ class _AlarmEditorState extends State<_AlarmEditor> {
             FilledButton.icon(
               onPressed: _save,
               icon: const Icon(Icons.check_rounded),
-              label: Text('حفظ المنبه', style: GoogleFonts.cairo(fontWeight: FontWeight.w700, fontSize: 16)),
+              label: Text(S.saveAlarm, style: GoogleFonts.cairo(fontWeight: FontWeight.w700, fontSize: 16)),
               style: FilledButton.styleFrom(
                 backgroundColor: const Color(0xFFE8904A),
                 padding: const EdgeInsets.symmetric(vertical: 14),
@@ -864,7 +870,8 @@ class _AllAppImagesPicker extends StatefulWidget {
   State<_AllAppImagesPicker> createState() => _AllAppImagesPickerState();
 }
 
-class _AllAppImagesPickerState extends State<_AllAppImagesPicker> {
+class _AllAppImagesPickerState extends State<_AllAppImagesPicker>
+    with LocaleAware<_AllAppImagesPicker> {
   List<File> _images = [];
   bool _loading = true;
   String? _filterKey; // null = all categories
@@ -907,7 +914,7 @@ class _AllAppImagesPickerState extends State<_AllAppImagesPicker> {
               borderRadius: BorderRadius.circular(2)),
         ),
         const SizedBox(height: 10),
-        Text('صور التطبيق',
+        Text(S.appImages,
             style: GoogleFonts.cairo(fontSize: 18, fontWeight: FontWeight.w800)),
         const SizedBox(height: 10),
 
@@ -918,9 +925,9 @@ class _AllAppImagesPickerState extends State<_AllAppImagesPicker> {
             scrollDirection: Axis.horizontal,
             padding: const EdgeInsets.symmetric(horizontal: 12),
             children: [
-              _chip(null, 'الكل', Icons.apps_rounded),
+              _chip(null, S.allLabel, Icons.apps_rounded),
               ...kCategories.entries.map(
-                (e) => _chip(e.key, e.value.nameAr, e.value.icon, color: e.value.color),
+                (e) => _chip(e.key, S.isAr ? e.value.nameAr : e.value.nameEn, e.value.icon, color: e.value.color),
               ),
             ],
           ),
@@ -936,10 +943,10 @@ class _AllAppImagesPickerState extends State<_AllAppImagesPicker> {
               Icon(Icons.image_not_supported_rounded,
                   size: 60, color: Colors.grey.shade300),
               const SizedBox(height: 12),
-              Text('لا توجد صور في هذا القسم',
+              Text(S.noImagesSection,
                   style: GoogleFonts.cairo(fontSize: 14, color: Colors.black45)),
               const SizedBox(height: 6),
-              Text('يمكنك التقاط صورة جديدة',
+              Text(S.takeNewPhoto,
                   style: GoogleFonts.cairo(fontSize: 12, color: Colors.black38)),
               const SizedBox(height: 20),
               OutlinedButton.icon(
@@ -950,7 +957,7 @@ class _AllAppImagesPickerState extends State<_AllAppImagesPicker> {
                 },
                 icon: const Icon(Icons.photo_library_rounded,
                     color: Color(0xFFE8904A)),
-                label: Text('فتح المعرض',
+                label: Text(S.openGallery,
                     style: GoogleFonts.cairo(
                         color: const Color(0xFFE8904A),
                         fontWeight: FontWeight.w700)),
@@ -1035,7 +1042,8 @@ class _AllAppDocsPicker extends StatefulWidget {
   State<_AllAppDocsPicker> createState() => _AllAppDocsPickerState();
 }
 
-class _AllAppDocsPickerState extends State<_AllAppDocsPicker> {
+class _AllAppDocsPickerState extends State<_AllAppDocsPicker>
+    with LocaleAware<_AllAppDocsPicker> {
   List<File> _docs = [];
   bool _loading = true;
 
@@ -1074,7 +1082,7 @@ class _AllAppDocsPickerState extends State<_AllAppDocsPicker> {
               borderRadius: BorderRadius.circular(2)),
         ),
         const SizedBox(height: 10),
-        Text('مستندات التطبيق',
+        Text(S.appDocuments,
             style: GoogleFonts.cairo(fontSize: 18, fontWeight: FontWeight.w800)),
         const SizedBox(height: 12),
         if (_loading)
@@ -1086,10 +1094,10 @@ class _AllAppDocsPickerState extends State<_AllAppDocsPicker> {
               Icon(Icons.folder_open_rounded,
                   size: 60, color: Colors.grey.shade300),
               const SizedBox(height: 12),
-              Text('لا توجد مستندات محفوظة',
+              Text(S.noDocuments,
                   style: GoogleFonts.cairo(fontSize: 14, color: Colors.black45)),
               const SizedBox(height: 6),
-              Text('احفظ ملفات PDF أو مستندات في التطبيق أولاً',
+              Text(S.saveDocsFirst,
                   style: GoogleFonts.cairo(fontSize: 12, color: Colors.black38)),
             ]),
           )
@@ -1166,7 +1174,8 @@ class _AppCategoryImagePicker extends StatefulWidget {
       _AppCategoryImagePickerState();
 }
 
-class _AppCategoryImagePickerState extends State<_AppCategoryImagePicker> {
+class _AppCategoryImagePickerState extends State<_AppCategoryImagePicker>
+    with LocaleAware<_AppCategoryImagePicker> {
   List<File> _files = [];
   bool _loading = true;
 
@@ -1229,7 +1238,7 @@ class _AppCategoryImagePickerState extends State<_AppCategoryImagePicker> {
           child: Row(children: [
             Icon(meta.icon, color: meta.color, size: 22),
             const SizedBox(width: 8),
-            Text(meta.nameAr,
+            Text(S.isAr ? meta.nameAr : meta.nameEn,
                 style: GoogleFonts.cairo(
                     fontSize: 18, fontWeight: FontWeight.w800,
                     color: meta.color)),
@@ -1245,7 +1254,7 @@ class _AppCategoryImagePickerState extends State<_AppCategoryImagePicker> {
               Icon(Icons.folder_open_rounded,
                   size: 60, color: Colors.grey.shade300),
               const SizedBox(height: 12),
-              Text('لا توجد ملفات في هذا القسم',
+              Text(S.noFilesSection,
                   style: GoogleFonts.cairo(fontSize: 14, color: Colors.black45)),
               const SizedBox(height: 20),
               OutlinedButton.icon(
@@ -1256,7 +1265,7 @@ class _AppCategoryImagePickerState extends State<_AppCategoryImagePicker> {
                 },
                 icon: const Icon(Icons.photo_library_rounded,
                     color: Color(0xFFE8904A)),
-                label: Text('فتح المعرض',
+                label: Text(S.openGallery,
                     style: GoogleFonts.cairo(
                         color: const Color(0xFFE8904A),
                         fontWeight: FontWeight.w700)),

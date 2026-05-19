@@ -14,7 +14,7 @@ class PdfViewerScreen extends StatefulWidget {
   State<PdfViewerScreen> createState() => _PdfViewerScreenState();
 }
 
-class _PdfViewerScreenState extends State<PdfViewerScreen> {
+class _PdfViewerScreenState extends State<PdfViewerScreen> with LocaleAware<PdfViewerScreen> {
   final _controller  = PdfViewerController();
   final _searchCtrl  = PdfTextSearchResult();
   bool  _showSearch  = false;

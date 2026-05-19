@@ -50,7 +50,7 @@ class CloudFolderScreen extends StatefulWidget {
   }
 }
 
-class _CloudFolderScreenState extends State<CloudFolderScreen> {
+class _CloudFolderScreenState extends State<CloudFolderScreen> with LocaleAware<CloudFolderScreen> {
 List<File> _files   = [];
   bool _loading       = true;
   bool _authOk        = false;

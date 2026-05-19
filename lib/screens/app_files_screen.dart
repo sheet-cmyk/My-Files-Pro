@@ -20,7 +20,7 @@ class AppFilesScreen extends StatefulWidget {
 }
 
 class _AppFilesScreenState extends State<AppFilesScreen>
-    with SingleTickerProviderStateMixin {
+    with SingleTickerProviderStateMixin, LocaleAware<AppFilesScreen> {
   late TabController _tabs;
   final _searchCtrl = TextEditingController();
 

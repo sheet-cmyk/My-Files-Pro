@@ -6,8 +6,16 @@ class LocaleService {
 
   static Future<void> init() async {
     final prefs = await SharedPreferences.getInstance();
-    final code = prefs.getString('locale') ?? 'ar';
-    notifier.value = Locale(code);
+    final saved = prefs.getString('locale');
+    if (saved != null) {
+      notifier.value = Locale(saved);
+    } else {
+      final deviceCode =
+          WidgetsBinding.instance.platformDispatcher.locale.languageCode;
+      final code = ['ar', 'en', 'de'].contains(deviceCode) ? deviceCode : 'en';
+      notifier.value = Locale(code);
+      await prefs.setString('locale', code);
+    }
   }
 
   static Future<void> setLocale(String code) async {

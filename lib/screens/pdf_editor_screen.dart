@@ -9,6 +9,7 @@ import 'package:syncfusion_flutter_pdf/pdf.dart';
 import 'package:pdf/pdf.dart' as pw_format;
 import 'package:pdf/widgets.dart' as pw;
 import '../services/storage_service.dart';
+import '../l10n/strings.dart';
 import 'image_editor_screen.dart';
 
 // ─── _ImgEntry ────────────────────────────────────────────────────────────────
@@ -38,7 +39,8 @@ class _MergeSheet extends StatefulWidget {
   State<_MergeSheet> createState() => _MergeSheetState();
 }
 
-class _MergeSheetState extends State<_MergeSheet> {
+class _MergeSheetState extends State<_MergeSheet>
+    with LocaleAware<_MergeSheet> {
   List<PlatformFile> _files = [];
   List<Directory> _folders = [];
   Directory? _targetFolder;
@@ -92,11 +94,11 @@ class _MergeSheetState extends State<_MergeSheet> {
 
   Future<void> _merge() async {
     if (_files.length < 2) {
-      _snack(context, 'اختر ملفين PDF على الأقل', error: true);
+      _snack(context, S.selectAtLeast2Pdf, error: true);
       return;
     }
     if (_targetFolder == null) {
-      _snack(context, 'اختر الحافظة أولاً', error: true);
+      _snack(context, S.chooseFolderFirst, error: true);
       return;
     }
     setState(() => _processing = true);
@@ -133,7 +135,7 @@ class _MergeSheetState extends State<_MergeSheet> {
       }
     } catch (e) {
       if (mounted) {
-        _snack(context, 'خطأ: $e', error: true);
+        _snack(context, '${S.saveError}$e', error: true);
         setState(() => _processing = false);
       }
     }
@@ -144,12 +146,13 @@ class _MergeSheetState extends State<_MergeSheet> {
     final folderName = _targetFolder != null
         ? StorageService.basename(_targetFolder!.path)
         : null;
+    final folderDisplayName = folderName != null ? S.folderDisplayName(folderName) : null;
     final folderEmoji =
         folderName != null ? (StorageService.folderEmojis[folderName] ?? '📁') : null;
 
     return Stack(children: [
       Directionality(
-        textDirection: TextDirection.rtl,
+        textDirection: S.textDir,
         child: Container(
           margin: const EdgeInsets.all(16),
           decoration: BoxDecoration(
@@ -161,11 +164,11 @@ class _MergeSheetState extends State<_MergeSheet> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              _sheetTitle('دمج ملفات PDF', Icons.merge_rounded,
+              _sheetTitle(S.mergePdf, Icons.merge_rounded,
                   const Color(0xFF5C35CC)),
               const SizedBox(height: 16),
               if (_files.isEmpty)
-                _emptyHint('اضغط لاختيار ملفات PDF للدمج')
+                _emptyHint(S.tapSelectPdf)
               else
                 ..._files.asMap().entries.map((e) => Padding(
                       padding: const EdgeInsets.only(bottom: 8),
@@ -178,8 +181,8 @@ class _MergeSheetState extends State<_MergeSheet> {
                 icon: const Icon(Icons.add_rounded),
                 label: Text(
                     _files.isEmpty
-                        ? 'اختر ملفات PDF'
-                        : 'إضافة المزيد',
+                        ? S.selectPdfFiles
+                        : S.addMore,
                     style:
                         GoogleFonts.cairo(fontWeight: FontWeight.w700)),
                 style: OutlinedButton.styleFrom(
@@ -192,7 +195,7 @@ class _MergeSheetState extends State<_MergeSheet> {
                 ),
               ),
               const SizedBox(height: 14),
-              Text('اسم الملف:',
+              Text('${S.wordEditorFileName}:',
                   style: GoogleFonts.cairo(
                       fontSize: 13,
                       color: Colors.black54,
@@ -200,10 +203,10 @@ class _MergeSheetState extends State<_MergeSheet> {
               const SizedBox(height: 6),
               TextField(
                 controller: _nameCtrl,
-                textDirection: TextDirection.rtl,
+                textDirection: S.textDir,
                 style: GoogleFonts.cairo(fontSize: 14, fontWeight: FontWeight.w700),
                 decoration: InputDecoration(
-                  hintText: 'اختياري — سيُوضع اسم تلقائي',
+                  hintText: S.optionalAutoName,
                   hintStyle: GoogleFonts.cairo(fontSize: 13, color: Colors.black38),
                   suffixText: '.pdf',
                   suffixStyle: GoogleFonts.cairo(color: Colors.black45, fontSize: 13),
@@ -217,14 +220,14 @@ class _MergeSheetState extends State<_MergeSheet> {
                 ),
               ),
               const SizedBox(height: 14),
-              Text('حفظ في:',
+              Text(S.saveIn,
                   style: GoogleFonts.cairo(
                       fontSize: 13,
                       color: Colors.black54,
                       fontWeight: FontWeight.w600)),
               const SizedBox(height: 6),
               _folderPickerRow(
-                  folderName, folderEmoji, const Color(0xFF5C35CC)),
+                  folderDisplayName, folderEmoji, const Color(0xFF5C35CC)),
               const SizedBox(height: 14),
               ElevatedButton.icon(
                 onPressed:
@@ -235,8 +238,8 @@ class _MergeSheetState extends State<_MergeSheet> {
                     color: Colors.white),
                 label: Text(
                     _files.length >= 2
-                        ? 'دمج ${_files.length} ملفات'
-                        : 'اختر ملفين على الأقل',
+                        ? S.mergePdfCount(_files.length)
+                        : S.atLeast2,
                     style: GoogleFonts.cairo(
                         fontWeight: FontWeight.w800,
                         color: Colors.white)),
@@ -254,7 +257,7 @@ class _MergeSheetState extends State<_MergeSheet> {
           ),
         ),
       ),
-      if (_processing) _buildProgressOverlay('جارٍ الدمج...'),
+      if (_processing) _buildProgressOverlay(S.merging),
     ]);
   }
 
@@ -290,7 +293,7 @@ class _MergeSheetState extends State<_MergeSheet> {
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    name ?? 'اختر الحافظة (مطلوب)',
+                    name ?? S.chooseFolderRequired,
                     style: GoogleFonts.cairo(
                         fontWeight: FontWeight.w700,
                         fontSize: 15,
@@ -326,13 +329,14 @@ class _ImageToPdfSheet extends StatefulWidget {
   State<_ImageToPdfSheet> createState() => _ImageToPdfSheetState();
 }
 
-class _ImageToPdfSheetState extends State<_ImageToPdfSheet> {
+class _ImageToPdfSheetState extends State<_ImageToPdfSheet>
+    with LocaleAware<_ImageToPdfSheet> {
   List<_ImgEntry> _images = [];
   List<Directory> _folders = [];
   Directory? _targetFolder;
   bool _processing = false;
   bool _loadingFolders = true;
-  String _progressMsg = 'جارٍ التحويل...';
+  String _progressMsg = '';
   final TextEditingController _nameCtrl = TextEditingController();
 
   @override
@@ -416,13 +420,13 @@ class _ImageToPdfSheetState extends State<_ImageToPdfSheet> {
     if (_images.isEmpty || _targetFolder == null) return;
     setState(() {
       _processing = true;
-      _progressMsg = 'جارٍ التحويل...';
+      _progressMsg = S.converting;
     });
     try {
       final doc = pw.Document();
       for (int i = 0; i < _images.length; i++) {
         setState(() =>
-            _progressMsg = 'معالجة صورة ${i + 1} من ${_images.length}...');
+            _progressMsg = S.processingImage(i + 1, _images.length));
         final bytes = _images[i].edited ??
             await _images[i].original.readAsBytes();
         final pwImg = pw.MemoryImage(bytes);
@@ -439,7 +443,7 @@ class _ImageToPdfSheetState extends State<_ImageToPdfSheet> {
           build: (_) => pw.Image(pwImg, fit: pw.BoxFit.fill),
         ));
       }
-      setState(() => _progressMsg = 'جارٍ الحفظ...');
+      setState(() => _progressMsg = S.savingFile);
       final pdfBytes = await doc.save();
       final raw = _nameCtrl.text.trim();
       final name = raw.isEmpty
@@ -455,7 +459,7 @@ class _ImageToPdfSheetState extends State<_ImageToPdfSheet> {
       }
     } catch (e) {
       if (mounted) {
-        _snack(context, 'خطأ: $e', error: true);
+        _snack(context, '${S.saveError}$e', error: true);
         setState(() => _processing = false);
       }
     }
@@ -473,6 +477,7 @@ class _ImageToPdfSheetState extends State<_ImageToPdfSheet> {
     final folderName = _targetFolder != null
         ? StorageService.basename(_targetFolder!.path)
         : null;
+    final folderDisplayName = folderName != null ? S.folderDisplayName(folderName) : null;
     final folderEmoji = folderName != null
         ? (StorageService.folderEmojis[folderName] ?? '📁')
         : null;
@@ -480,7 +485,7 @@ class _ImageToPdfSheetState extends State<_ImageToPdfSheet> {
     final editedCount = _images.where((e) => e.edited != null).length;
 
     return Directionality(
-      textDirection: TextDirection.rtl,
+      textDirection: S.textDir,
       child: DraggableScrollableSheet(
         initialChildSize: 0.88,
         minChildSize: 0.5,
@@ -508,7 +513,7 @@ class _ImageToPdfSheetState extends State<_ImageToPdfSheet> {
               child: Row(
                   mainAxisAlignment: MainAxisAlignment.end,
                   children: [
-                    Text('تحويل الصور إلى PDF',
+                    Text(S.imagesToPdf,
                         style: GoogleFonts.cairo(
                             fontSize: 20,
                             fontWeight: FontWeight.w800,
@@ -558,7 +563,7 @@ class _ImageToPdfSheetState extends State<_ImageToPdfSheet> {
                                 color:
                                     accent.withValues(alpha: 0.7)),
                             const SizedBox(height: 8),
-                            Text('اضغط لاختيار الصور',
+                            Text(S.tapSelectImages,
                                 style: GoogleFonts.cairo(
                                     fontSize: 15,
                                     fontWeight: FontWeight.w700,
@@ -580,7 +585,7 @@ class _ImageToPdfSheetState extends State<_ImageToPdfSheet> {
                           GestureDetector(
                             onTap: () =>
                                 setState(() => _images.clear()),
-                            child: Text('مسح الكل',
+                            child: Text(S.clearAll,
                                 style: GoogleFonts.cairo(
                                     fontSize: 12,
                                     color: Colors.red,
@@ -602,7 +607,7 @@ class _ImageToPdfSheetState extends State<_ImageToPdfSheet> {
                                         BorderRadius.circular(
                                             12)),
                                 child: Text(
-                                    '$editedCount معدّلة',
+                                    S.editedCount(editedCount),
                                     style: GoogleFonts.cairo(
                                         fontSize: 11,
                                         color: Colors.white,
@@ -619,7 +624,7 @@ class _ImageToPdfSheetState extends State<_ImageToPdfSheet> {
                                   borderRadius:
                                       BorderRadius.circular(20)),
                               child: Text(
-                                  '${_images.length} صورة',
+                                  S.imagesCount(_images.length),
                                   style: GoogleFonts.cairo(
                                       fontSize: 13,
                                       fontWeight:
@@ -660,8 +665,8 @@ class _ImageToPdfSheetState extends State<_ImageToPdfSheet> {
                         Icons.add_photo_alternate_rounded),
                     label: Text(
                         _images.isEmpty
-                            ? 'اختر الصور'
-                            : 'إضافة المزيد',
+                            ? S.selectImages
+                            : S.addMore,
                         style: GoogleFonts.cairo(
                             fontWeight: FontWeight.w700)),
                     style: OutlinedButton.styleFrom(
@@ -679,7 +684,7 @@ class _ImageToPdfSheetState extends State<_ImageToPdfSheet> {
                   const SizedBox(height: 16),
 
                   // ── File name ──
-                  Text('اسم الملف:',
+                  Text('${S.wordEditorFileName}:',
                       style: GoogleFonts.cairo(
                           fontSize: 13,
                           color: Colors.black54,
@@ -687,10 +692,10 @@ class _ImageToPdfSheetState extends State<_ImageToPdfSheet> {
                   const SizedBox(height: 6),
                   TextField(
                     controller: _nameCtrl,
-                    textDirection: TextDirection.rtl,
+                    textDirection: S.textDir,
                     style: GoogleFonts.cairo(fontSize: 14, fontWeight: FontWeight.w700),
                     decoration: InputDecoration(
-                      hintText: 'اختياري — سيُوضع اسم تلقائي',
+                      hintText: S.optionalAutoName,
                       hintStyle: GoogleFonts.cairo(fontSize: 13, color: Colors.black38),
                       suffixText: '.pdf',
                       suffixStyle: GoogleFonts.cairo(color: Colors.black45, fontSize: 13),
@@ -707,7 +712,7 @@ class _ImageToPdfSheetState extends State<_ImageToPdfSheet> {
                   const SizedBox(height: 16),
 
                   // ── Folder picker ──
-                  Text('حفظ في:',
+                  Text(S.saveIn,
                       style: GoogleFonts.cairo(
                           fontSize: 13,
                           color: Colors.black54,
@@ -752,8 +757,8 @@ class _ImageToPdfSheetState extends State<_ImageToPdfSheet> {
                               const SizedBox(width: 8),
                               Expanded(
                                 child: Text(
-                                  folderName ??
-                                      'اختر الحافظة (مطلوب)',
+                                  folderDisplayName ??
+                                      S.chooseFolderRequired,
                                   style: GoogleFonts.cairo(
                                       fontWeight:
                                           FontWeight.w700,
@@ -785,10 +790,10 @@ class _ImageToPdfSheetState extends State<_ImageToPdfSheet> {
                         color: Colors.white),
                     label: Text(
                         _targetFolder == null
-                            ? 'اختر الحافظة أولاً'
+                            ? S.chooseFolderFirst
                             : _images.isNotEmpty
-                                ? 'تحويل ${_images.length} صورة إلى PDF'
-                                : 'اختر صوراً أولاً',
+                                ? S.convertImagesCount(_images.length)
+                                : S.selectImageFirst,
                         style: GoogleFonts.cairo(
                             fontWeight: FontWeight.w800,
                             color: Colors.white)),
@@ -874,7 +879,7 @@ class _ImageThumb extends StatelessWidget {
                 decoration: BoxDecoration(
                     color: Colors.green.shade600,
                     borderRadius: BorderRadius.circular(8)),
-                child: Text('معدّلة',
+                child: Text(S.edited,
                     style: GoogleFonts.cairo(
                         fontSize: 10,
                         color: Colors.white,
@@ -985,12 +990,12 @@ Future<Directory?> _showFolderPicker(BuildContext context,
   return showDialog<Directory>(
     context: context,
     builder: (ctx) => Directionality(
-      textDirection: TextDirection.rtl,
+      textDirection: S.textDir,
       child: AlertDialog(
         shape:
             RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
         backgroundColor: const Color(0xFFF5C88A),
-        title: Text('اختر الحافظة',
+        title: Text(S.chooseFolderDialog,
             style: GoogleFonts.cairo(
                 fontWeight: FontWeight.w800, fontSize: 18)),
         contentPadding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
@@ -1023,7 +1028,7 @@ Future<Directory?> _showFolderPicker(BuildContext context,
                         style: const TextStyle(fontSize: 20)),
                     const SizedBox(width: 10),
                     Expanded(
-                      child: Text(name,
+                      child: Text(S.folderDisplayName(name),
                           style: GoogleFonts.cairo(
                               fontWeight: FontWeight.w700,
                               fontSize: 15,
@@ -1043,7 +1048,7 @@ Future<Directory?> _showFolderPicker(BuildContext context,
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
-            child: Text('إلغاء',
+            child: Text(S.cancel,
                 style: GoogleFonts.cairo(color: Colors.black54)),
           ),
         ],
@@ -1069,7 +1074,7 @@ Future<void> _showResultActions(
     context: ctx,
     backgroundColor: Colors.transparent,
     builder: (_) => Directionality(
-      textDirection: TextDirection.rtl,
+      textDirection: S.textDir,
       child: Container(
         margin: const EdgeInsets.fromLTRB(16, 0, 16, 24),
         padding: const EdgeInsets.all(24),
@@ -1091,11 +1096,11 @@ Future<void> _showResultActions(
                   color: Colors.green.shade600, size: 32),
             ),
             const SizedBox(height: 12),
-            Text('تم الحفظ بنجاح',
+            Text(S.savedSuccess,
                 style: GoogleFonts.cairo(
                     fontSize: 18, fontWeight: FontWeight.w800)),
             const SizedBox(height: 4),
-            Text('في حافظة "$folderName"',
+            Text('${S.inFolderQuoted} "${S.folderDisplayName(folderName)}"',
                 style: GoogleFonts.cairo(
                     fontSize: 13, color: Colors.black54)),
             const SizedBox(height: 24),
@@ -1112,7 +1117,7 @@ Future<void> _showResultActions(
                   },
                   icon: const Icon(Icons.share_rounded,
                       color: Colors.white),
-                  label: Text('مشاركة',
+                  label: Text(S.share,
                       style: GoogleFonts.cairo(
                           fontWeight: FontWeight.w700,
                           color: Colors.white)),
@@ -1134,7 +1139,7 @@ Future<void> _showResultActions(
                   },
                   icon: const Icon(Icons.open_in_new_rounded,
                       color: Colors.white),
-                  label: Text('فتح الملف',
+                  label: Text(S.openFile,
                       style: GoogleFonts.cairo(
                           fontWeight: FontWeight.w700,
                           color: Colors.white)),
@@ -1154,7 +1159,8 @@ Future<void> _showResultActions(
   );
 }
 
-Widget _buildProgressOverlay([String msg = 'جارٍ المعالجة...']) {
+Widget _buildProgressOverlay([String? msg]) {
+  final label = msg ?? S.processing;
   return Container(
     color: Colors.black.withValues(alpha: 0.6),
     child: Center(
@@ -1168,7 +1174,7 @@ Widget _buildProgressOverlay([String msg = 'جارٍ المعالجة...']) {
           children: [
             const CircularProgressIndicator(color: Color(0xFF1565C0)),
             const SizedBox(height: 16),
-            Text(msg,
+            Text(label,
                 style: GoogleFonts.cairo(
                     fontSize: 16, fontWeight: FontWeight.w700)),
           ],

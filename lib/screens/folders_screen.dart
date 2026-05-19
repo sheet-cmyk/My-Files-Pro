@@ -13,7 +13,7 @@ class FoldersScreen extends StatefulWidget {
   State<FoldersScreen> createState() => _FoldersScreenState();
 }
 
-class _FoldersScreenState extends State<FoldersScreen> {
+class _FoldersScreenState extends State<FoldersScreen> with LocaleAware<FoldersScreen> {
   List<Directory> _folders = [];
   Map<String, int> _fileCounts = {};
   bool _isLoading = true;
@@ -334,7 +334,7 @@ class _FolderCard extends StatelessWidget {
               ),
               const Spacer(),
               Text(
-                name,
+                S.folderDisplayName(name),
                 style: GoogleFonts.cairo(
                     fontSize: 15,
                     fontWeight: FontWeight.w700,

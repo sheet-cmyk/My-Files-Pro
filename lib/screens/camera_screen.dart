@@ -89,7 +89,7 @@ class CameraScreen extends StatefulWidget {
   State<CameraScreen> createState() => _CameraScreenState();
 }
 
-class _CameraScreenState extends State<CameraScreen> {
+class _CameraScreenState extends State<CameraScreen> with LocaleAware<CameraScreen> {
   late final DocumentScanner _mlScanner;
 
   // Collected pages (after filter applied)
@@ -272,7 +272,7 @@ class _CameraScreenState extends State<CameraScreen> {
                                   style: const TextStyle(fontSize: 18)),
                               const SizedBox(width: 8),
                               Expanded(
-                                  child: Text(name,
+                                  child: Text(S.folderDisplayName(name),
                                       style: GoogleFonts.cairo(
                                           fontWeight: FontWeight.w700,
                                           color: sel

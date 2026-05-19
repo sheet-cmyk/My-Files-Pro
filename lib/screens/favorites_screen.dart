@@ -18,7 +18,7 @@ class FavoritesScreen extends StatefulWidget {
   State<FavoritesScreen> createState() => _FavoritesScreenState();
 }
 
-class _FavoritesScreenState extends State<FavoritesScreen> {
+class _FavoritesScreenState extends State<FavoritesScreen> with LocaleAware<FavoritesScreen> {
   List<File> _favorites = [];
   bool _loading = true;
 

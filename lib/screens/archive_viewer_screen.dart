@@ -19,7 +19,7 @@ class ArchiveViewerScreen extends StatefulWidget {
   State<ArchiveViewerScreen> createState() => _ArchiveViewerScreenState();
 }
 
-class _ArchiveViewerScreenState extends State<ArchiveViewerScreen> {
+class _ArchiveViewerScreenState extends State<ArchiveViewerScreen> with LocaleAware<ArchiveViewerScreen> {
   List<({String name, int size, bool isFile})> _contents = [];
   bool _loading   = true;
   bool _extracting = false;

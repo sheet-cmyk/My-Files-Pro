@@ -34,7 +34,7 @@ class FolderViewScreen extends StatefulWidget {
   State<FolderViewScreen> createState() => _FolderViewScreenState();
 }
 
-class _FolderViewScreenState extends State<FolderViewScreen> {
+class _FolderViewScreenState extends State<FolderViewScreen> with LocaleAware<FolderViewScreen> {
   List<FileSystemEntity> _items = [];
   bool _loading = true;
   final Set<String> _selected = {};
@@ -127,7 +127,7 @@ class _FolderViewScreenState extends State<FolderViewScreen> {
     return AppBar(
         backgroundColor: const Color(0xFFE8904A),
         foregroundColor: Colors.white,
-        title: Text(widget.title,
+        title: Text(S.folderDisplayName(widget.title),
             style: GoogleFonts.cairo(fontWeight: FontWeight.w700),
             maxLines: 1,
             overflow: TextOverflow.ellipsis),

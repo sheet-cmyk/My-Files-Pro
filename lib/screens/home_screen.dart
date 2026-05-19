@@ -26,7 +26,7 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen>
-    with TickerProviderStateMixin {
+    with TickerProviderStateMixin, LocaleAware<HomeScreen> {
   late AnimationController _controller;
   late AnimationController _ecgController;
   late AnimationController _heartController;
@@ -284,8 +284,8 @@ class _HomeScreenState extends State<HomeScreen>
         },
         // MEGA
         {
-          'title'   : 'حافظ على ملفاتك',
-          'subtitle': 'عبر الإنترنت',
+          'title'   : S.megaCardTitle,
+          'subtitle': S.megaCardSubtitle,
           'percent' : 0.0,
           'iconType': 'mega',
           'barType' : 'ecg',
@@ -308,8 +308,8 @@ class _HomeScreenState extends State<HomeScreen>
         },
         // Alerts / Alarms
         {
-          'title'   : 'أضف موعد ☝️',
-          'subtitle': '$_alarmCount منبه من أصل ${AlarmService.maxAlarms}',
+          'title'   : S.addAlarm,
+          'subtitle': S.alarmCountLabel(_alarmCount, AlarmService.maxAlarms),
           'percent' : (_alarmCount / AlarmService.maxAlarms).clamp(0.0, 1.0),
           'iconType'    : 'alarm',
           'barType'     : 'alarm',
@@ -320,7 +320,7 @@ class _HomeScreenState extends State<HomeScreen>
           'title'   : S.photosDocuments,
           'subtitle': _appFilesLoading
               ? S.loading
-              : '$_appFileCount ${S.isAr ? 'ملف' : 'files'}',
+              : '$_appFileCount ${S.filesUnit}',
           'percent' : 0.0,
           'iconType': 'files',
           'barType' : _appFilesLoading ? 'loading' : 'ecg',
@@ -876,7 +876,7 @@ class _HomeScreenState extends State<HomeScreen>
               blurRadius: 10, offset: const Offset(0, 4))],
         ),
         child: Row(mainAxisAlignment: MainAxisAlignment.end, children: [
-          Text(S.isAr ? 'إنشاء سيرة ذاتية' : 'Create CV',
+          Text(S.createCv,
               style: GoogleFonts.cairo(
                   fontSize: 17, fontWeight: FontWeight.w700, color: Colors.black87)),
           const Spacer(),
