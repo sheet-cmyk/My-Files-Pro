@@ -82,11 +82,21 @@ class AlarmModel {
         vibrate:      j['vibrate']      as bool? ?? true,
       );
 
+  static const _assetLabels = {
+    'iphone':                          'آيفون',
+    'nokia3310':                       'نوكيا 3310',
+    'samsung_galaxy_s22':              'سامسونج S22',
+    'Classic Ringtone (6)':            'كلاسيك',
+    'chardonneret 2':                  'طبيعة',
+    'a very sweet ringtone for mobile':'عذب',
+    'Riaswgtone (4)':                  'رنة خاصة',
+  };
+
   String get ringtoneLabel {
     if (ringtonePath == 'default') return 'نغمة الجهاز';
     if (ringtonePath.startsWith('asset:')) {
       final n = ringtonePath.replaceFirst('asset:', '');
-      return 'نغمة ${n.toUpperCase()}';
+      return _assetLabels[n] ?? n;
     }
     return ringtonePath.split('/').last;
   }
@@ -125,31 +135,32 @@ class AlarmService {
     tz_data.initializeTimeZones();
 
     const androidSettings =
-        AndroidInitializationSettings('@mipmap/ic_launcher');
+        AndroidInitializationSettings('@drawable/ic_notification');
     await _fln.initialize(
       const InitializationSettings(android: androidSettings),
       onDidReceiveNotificationResponse: _handleTap,
     );
 
-    await _fln
+    final androidPlugin = _fln
         .resolvePlatformSpecificImplementation<
-            AndroidFlutterLocalNotificationsPlugin>()
-        ?.requestNotificationsPermission();
+            AndroidFlutterLocalNotificationsPlugin>();
 
-    // Explicit alarm channel — bypasses silent/DND mode on Android
-    await _fln
-        .resolvePlatformSpecificImplementation<
-            AndroidFlutterLocalNotificationsPlugin>()
-        ?.createNotificationChannel(const AndroidNotificationChannel(
-          'smart_alarms_v3',
-          'المنبهات الذكية',
-          description: 'تنبيهات المنبهات المجدولة',
-          importance: Importance.max,
-          playSound: true,
-          enableVibration: true,
-          showBadge: false,
-          sound: RawResourceAndroidNotificationSound('a1'),
-        ));
+    await androidPlugin?.requestNotificationsPermission();
+    await androidPlugin?.requestFullScreenIntentPermission();
+
+    // Delete old channel (had hardcoded a1 sound that caused double-audio)
+    await androidPlugin?.deleteNotificationChannel('smart_alarms_v3');
+
+    // New channel — no sound; AlarmRingScreen owns all audio playback
+    await androidPlugin?.createNotificationChannel(const AndroidNotificationChannel(
+      'smart_alarms_v4',
+      'المنبهات الذكية',
+      description: 'تنبيهات المنبهات المجدولة',
+      importance: Importance.max,
+      playSound: false,
+      enableVibration: true,
+      showBadge: false,
+    ));
 
     await _loadCache();
   }
@@ -251,18 +262,6 @@ class AlarmService {
 
   // ── Notifications ─────────────────────────────────────────────────────────
 
-  static AndroidNotificationSound _resolveSound(String ringtonePath) {
-    if (ringtonePath.startsWith('asset:')) {
-      final name = ringtonePath.replaceFirst('asset:', '');
-      return RawResourceAndroidNotificationSound(name);
-    }
-    if (ringtonePath != 'default') {
-      return UriAndroidNotificationSound(ringtonePath);
-    }
-    // 'default' → use a1 so notification and AlarmRingScreen play the same file.
-    return RawResourceAndroidNotificationSound('a1');
-  }
-
   static Future<void> _scheduleNotification(AlarmModel alarm) async {
     if (!alarm.isActive) return;
 
@@ -277,7 +276,6 @@ class AlarmService {
     }
 
     final tzScheduled = tz.TZDateTime.from(scheduled, tz.local);
-    final sound = _resolveSound(alarm.ringtonePath);
     final body = alarm.reminderMins > 0
         ? 'تنبيه: ${alarm.reminderLabel}'
         : 'حان موعد المنبه!';
@@ -298,15 +296,15 @@ class AlarmService {
       } catch (_) {}
     }
 
+    // playSound: false — AlarmRingScreen owns all audio; no double-ringtone
     final androidDetails = AndroidNotificationDetails(
-      'smart_alarms_v3',
+      'smart_alarms_v4',
       'المنبهات الذكية',
       channelDescription: 'تنبيهات المنبهات المجدولة',
       importance: Importance.max,
       priority: Priority.high,
       enableVibration: alarm.vibrate,
-      playSound: true,
-      sound: sound,
+      playSound: false,
       fullScreenIntent: true,
       autoCancel: true,
       showWhen: false,
@@ -354,17 +352,16 @@ class AlarmService {
 
     final snoozed =
         tz.TZDateTime.now(tz.local).add(Duration(minutes: minutes));
-    final sound = _resolveSound(alarm.ringtonePath);
 
+    // playSound: false — AlarmRingScreen owns all audio; no double-ringtone
     final androidDetails = AndroidNotificationDetails(
-      'smart_alarms_v3',
+      'smart_alarms_v4',
       'المنبهات الذكية',
       channelDescription: 'تنبيهات المنبهات المجدولة',
       importance: Importance.max,
       priority: Priority.high,
       enableVibration: true,
-      playSound: true,
-      sound: sound,
+      playSound: false,
       fullScreenIntent: true,
       category: AndroidNotificationCategory.alarm,
       audioAttributesUsage: AudioAttributesUsage.alarm,

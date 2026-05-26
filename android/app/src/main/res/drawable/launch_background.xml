@@ -1,4 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <item android:drawable="@android:color/white" />
+    <item>
+        <shape>
+            <gradient
+                android:startColor="#E8904A"
+                android:endColor="#6B2D00"
+                android:angle="315"
+                android:type="linear"/>
+        </shape>
+    </item>
 </layer-list>

@@ -22,14 +22,10 @@ final GlobalKey<NavigatorState> appNavigatorKey = GlobalKey<NavigatorState>();
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await Firebase.initializeApp();
-  await LocaleService.init();
-  await BiometricService.init();
-  await StorageService.initFolders();
-  await AlarmService.init();
 
-  // Check BEFORE runApp — if launched by alarm notification, open ring screen
-  // directly without flashing HomeScreen first.
+  // AlarmService.init() is fast (no network) — run it first so we can detect
+  // alarm launches before any heavy initialization.
+  await AlarmService.init();
   final launchAlarm = await AlarmService.checkLaunchNotification();
 
   SystemChrome.setSystemUIOverlayStyle(
@@ -38,7 +34,21 @@ void main() async {
       statusBarIconBrightness: Brightness.dark,
     ),
   );
-  runApp(FileManagerApp(launchAlarm: launchAlarm));
+
+  if (launchAlarm != null) {
+    // Alarm fast path: AlarmRingScreen needs only LocaleService (for font).
+    // Skip Firebase, biometric, and storage — they are not used on ring screen.
+    await LocaleService.init();
+    runApp(FileManagerApp(launchAlarm: launchAlarm));
+    return;
+  }
+
+  // Normal launch: full initialization.
+  await Firebase.initializeApp();
+  await LocaleService.init();
+  await BiometricService.init();
+  await StorageService.initFolders();
+  runApp(FileManagerApp(launchAlarm: null));
 }
 
 // ─── Root App ─────────────────────────────────────────────────────────────────

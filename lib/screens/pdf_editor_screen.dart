@@ -41,12 +41,14 @@ class _MergeSheet extends StatefulWidget {
 
 class _MergeSheetState extends State<_MergeSheet>
     with LocaleAware<_MergeSheet> {
-  List<PlatformFile> _files = [];
+  List<File> _files = [];
   List<Directory> _folders = [];
   Directory? _targetFolder;
   bool _processing = false;
   bool _loadingFolders = true;
   final TextEditingController _nameCtrl = TextEditingController();
+
+  static const _accent = Color(0xFF5C35CC);
 
   @override
   void initState() {
@@ -70,7 +72,8 @@ class _MergeSheetState extends State<_MergeSheet>
     }
   }
 
-  Future<void> _pickFiles() async {
+  // Pick from device external storage
+  Future<void> _pickExternal() async {
     final result = await FilePicker.platform.pickFiles(
       allowMultiple: true,
       type: FileType.custom,
@@ -78,43 +81,75 @@ class _MergeSheetState extends State<_MergeSheet>
     );
     if (result != null) {
       final existing = {for (final f in _files) f.path};
-      final added = result.files.where((f) => !existing.contains(f.path));
+      final added = result.files
+          .where((f) => f.path != null && !existing.contains(f.path))
+          .map((f) => File(f.path!));
       setState(() => _files = [..._files, ...added]);
+    }
+  }
+
+  // Pick from app internal folders
+  Future<void> _pickFromApp() async {
+    if (_folders.isEmpty) return;
+    final existing = {for (final f in _files) f.path};
+    final picked = await showDialog<List<File>>(
+      context: context,
+      builder: (_) => _AppPdfPickerDialog(
+        folders: _folders,
+        alreadyAdded: existing,
+      ),
+    );
+    if (picked != null && picked.isNotEmpty) {
+      setState(() => _files = [..._files, ...picked]);
     }
   }
 
   void _removeFile(int i) => setState(() => _files.removeAt(i));
 
+  void _moveUp(int i) {
+    if (i <= 0) return;
+    setState(() {
+      final tmp = _files[i - 1];
+      _files[i - 1] = _files[i];
+      _files[i] = tmp;
+    });
+  }
+
+  void _moveDown(int i) {
+    if (i >= _files.length - 1) return;
+    setState(() {
+      final tmp = _files[i + 1];
+      _files[i + 1] = _files[i];
+      _files[i] = tmp;
+    });
+  }
+
   Future<void> _pickFolder() async {
     if (_folders.isEmpty) return;
     final chosen = await _showFolderPicker(
-        context, _folders, _targetFolder, const Color(0xFF5C35CC));
+        context, _folders, _targetFolder, _accent);
     if (chosen != null) setState(() => _targetFolder = chosen);
   }
 
   Future<void> _merge() async {
-    if (_files.length < 2) {
-      _snack(context, S.selectAtLeast2Pdf, error: true);
-      return;
-    }
-    if (_targetFolder == null) {
-      _snack(context, S.chooseFolderFirst, error: true);
-      return;
-    }
+    if (_files.length < 2 || _targetFolder == null) return;
     setState(() => _processing = true);
     try {
       final docs = <PdfDocument>[];
       for (final f in _files) {
-        docs.add(PdfDocument(inputBytes: await File(f.path!).readAsBytes()));
+        docs.add(PdfDocument(inputBytes: await f.readAsBytes()));
       }
       final output = PdfDocument();
+      // Use sections so each page keeps its original size
       for (final doc in docs) {
         for (int i = 0; i < doc.pages.count; i++) {
           final src = doc.pages[i];
-          final template = src.createTemplate();
-          final newPage = output.pages.add();
-          newPage.graphics
-              .drawPdfTemplate(template, const Offset(0, 0), src.size);
+          final section = output.sections!.add();
+          section.pageSettings.size = src.size;
+          section.pageSettings.margins.all = 0;
+          final newPage = section.pages.add();
+          newPage.graphics.drawPdfTemplate(
+              src.createTemplate(), Offset.zero);
         }
       }
       final bytes = output.saveSync();
@@ -143,117 +178,245 @@ class _MergeSheetState extends State<_MergeSheet>
 
   @override
   Widget build(BuildContext context) {
-    final folderName = _targetFolder != null
-        ? StorageService.basename(_targetFolder!.path)
-        : null;
-    final folderDisplayName = folderName != null ? S.folderDisplayName(folderName) : null;
-    final folderEmoji =
-        folderName != null ? (StorageService.folderEmojis[folderName] ?? '📁') : null;
-
     return Stack(children: [
       Directionality(
         textDirection: S.textDir,
-        child: Container(
-          margin: const EdgeInsets.all(16),
-          decoration: BoxDecoration(
-            color: const Color(0xFFF5C88A),
-            borderRadius: BorderRadius.circular(28),
-          ),
-          padding: const EdgeInsets.all(20),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              _sheetTitle(S.mergePdf, Icons.merge_rounded,
-                  const Color(0xFF5C35CC)),
-              const SizedBox(height: 16),
-              if (_files.isEmpty)
-                _emptyHint(S.tapSelectPdf)
-              else
-                ..._files.asMap().entries.map((e) => Padding(
-                      padding: const EdgeInsets.only(bottom: 8),
-                      child: _fileChipRemovable(e.value.name,
-                          () => _removeFile(e.key)),
-                    )),
+        child: DraggableScrollableSheet(
+          initialChildSize: 0.88,
+          minChildSize: 0.5,
+          maxChildSize: 0.96,
+          builder: (_, ctrl) => Container(
+            decoration: const BoxDecoration(
+              color: Color(0xFFF5C88A),
+              borderRadius:
+                  BorderRadius.vertical(top: Radius.circular(28)),
+            ),
+            child: Column(children: [
+              // Drag handle
+              Container(
+                margin: const EdgeInsets.only(top: 10, bottom: 4),
+                width: 40, height: 4,
+                decoration: BoxDecoration(
+                    color: Colors.black26,
+                    borderRadius: BorderRadius.circular(2)),
+              ),
+              // Header
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: [
+                    Text(S.mergePdf,
+                        style: GoogleFonts.cairo(
+                            fontSize: 20,
+                            fontWeight: FontWeight.w800,
+                            color: _accent)),
+                    const SizedBox(width: 10),
+                    Container(
+                      width: 40, height: 40,
+                      decoration: BoxDecoration(
+                          color: _accent,
+                          borderRadius: BorderRadius.circular(12)),
+                      child: const Icon(Icons.merge_rounded,
+                          color: Colors.white, size: 22),
+                    ),
+                  ],
+                ),
+              ),
               const SizedBox(height: 10),
-              OutlinedButton.icon(
-                onPressed: _pickFiles,
-                icon: const Icon(Icons.add_rounded),
-                label: Text(
-                    _files.isEmpty
-                        ? S.selectPdfFiles
-                        : S.addMore,
-                    style:
-                        GoogleFonts.cairo(fontWeight: FontWeight.w700)),
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: const Color(0xFF5C35CC),
-                  side: const BorderSide(
-                      color: Color(0xFF5C35CC), width: 1.5),
-                  padding: const EdgeInsets.symmetric(vertical: 13),
-                  shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(16)),
+              Expanded(
+                child: ListView(
+                  controller: ctrl,
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 20),
+                  children: [
+                    // ── File list / empty state ──
+                    if (_files.isEmpty)
+                      Container(
+                        height: 120,
+                        decoration: BoxDecoration(
+                          color: Colors.white.withValues(alpha: 0.4),
+                          borderRadius: BorderRadius.circular(18),
+                          border: Border.all(
+                              color: _accent.withValues(alpha: 0.4),
+                              width: 2),
+                        ),
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(Icons.picture_as_pdf_rounded,
+                                size: 40,
+                                color: _accent.withValues(alpha: 0.55)),
+                            const SizedBox(height: 8),
+                            Text('اختر ملفات PDF للدمج',
+                                style: GoogleFonts.cairo(
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w700,
+                                    color: _accent.withValues(alpha: 0.75))),
+                          ],
+                        ),
+                      )
+                    else ...[
+                      Row(
+                        mainAxisAlignment:
+                            MainAxisAlignment.spaceBetween,
+                        children: [
+                          GestureDetector(
+                            onTap: () => setState(() => _files.clear()),
+                            child: Text(S.clearAll,
+                                style: GoogleFonts.cairo(
+                                    fontSize: 12,
+                                    color: Colors.red,
+                                    fontWeight: FontWeight.w600)),
+                          ),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 12, vertical: 4),
+                            decoration: BoxDecoration(
+                                color: _accent,
+                                borderRadius: BorderRadius.circular(20)),
+                            child: Text(
+                                '${_files.length} ${_files.length == 1 ? "ملف" : "ملفات"}',
+                                style: GoogleFonts.cairo(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w700,
+                                    color: Colors.white)),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      ...List.generate(
+                          _files.length, (i) => _buildFileCard(i)),
+                    ],
+
+                    const SizedBox(height: 12),
+
+                    // ── Source buttons ──
+                    Row(children: [
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed:
+                              _loadingFolders ? null : _pickFromApp,
+                          icon: const Icon(Icons.folder_open_rounded,
+                              size: 18),
+                          label: Text('من التطبيق',
+                              style: GoogleFonts.cairo(
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: 13)),
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: _accent,
+                            side: const BorderSide(
+                                color: _accent, width: 1.5),
+                            padding: const EdgeInsets.symmetric(
+                                vertical: 13),
+                            shape: RoundedRectangleBorder(
+                                borderRadius:
+                                    BorderRadius.circular(14)),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: _pickExternal,
+                          icon: const Icon(
+                              Icons.upload_file_rounded,
+                              size: 18),
+                          label: Text('من الجهاز',
+                              style: GoogleFonts.cairo(
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: 13)),
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: _accent,
+                            side: const BorderSide(
+                                color: _accent, width: 1.5),
+                            padding: const EdgeInsets.symmetric(
+                                vertical: 13),
+                            shape: RoundedRectangleBorder(
+                                borderRadius:
+                                    BorderRadius.circular(14)),
+                          ),
+                        ),
+                      ),
+                    ]),
+
+                    const SizedBox(height: 16),
+
+                    // ── File name ──
+                    Text('${S.wordEditorFileName}:',
+                        style: GoogleFonts.cairo(
+                            fontSize: 13,
+                            color: Colors.black54,
+                            fontWeight: FontWeight.w600)),
+                    const SizedBox(height: 6),
+                    TextField(
+                      controller: _nameCtrl,
+                      textDirection: S.textDir,
+                      style: GoogleFonts.cairo(
+                          fontSize: 14, fontWeight: FontWeight.w700),
+                      decoration: InputDecoration(
+                        hintText: S.optionalAutoName,
+                        hintStyle: GoogleFonts.cairo(
+                            fontSize: 13, color: Colors.black38),
+                        suffixText: '.pdf',
+                        suffixStyle: GoogleFonts.cairo(
+                            color: Colors.black45, fontSize: 13),
+                        contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 14, vertical: 12),
+                        filled: true,
+                        fillColor:
+                            Colors.white.withValues(alpha: 0.65),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(14),
+                          borderSide: BorderSide.none,
+                        ),
+                      ),
+                    ),
+
+                    const SizedBox(height: 14),
+
+                    // ── Folder picker ──
+                    Text(S.saveIn,
+                        style: GoogleFonts.cairo(
+                            fontSize: 13,
+                            color: Colors.black54,
+                            fontWeight: FontWeight.w600)),
+                    const SizedBox(height: 6),
+                    _buildFolderRow(),
+
+                    const SizedBox(height: 14),
+
+                    // ── Merge button ──
+                    ElevatedButton.icon(
+                      onPressed: _files.length >= 2 &&
+                              _targetFolder != null
+                          ? _merge
+                          : null,
+                      icon: const Icon(Icons.merge_rounded,
+                          color: Colors.white),
+                      label: Text(
+                          _files.length >= 2
+                              ? S.mergePdfCount(_files.length)
+                              : S.atLeast2,
+                          style: GoogleFonts.cairo(
+                              fontWeight: FontWeight.w800,
+                              color: Colors.white)),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: _files.length >= 2 &&
+                                _targetFolder != null
+                            ? _accent
+                            : Colors.grey,
+                        padding:
+                            const EdgeInsets.symmetric(vertical: 16),
+                        shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(16)),
+                      ),
+                    ),
+                    const SizedBox(height: 20),
+                  ],
                 ),
               ),
-              const SizedBox(height: 14),
-              Text('${S.wordEditorFileName}:',
-                  style: GoogleFonts.cairo(
-                      fontSize: 13,
-                      color: Colors.black54,
-                      fontWeight: FontWeight.w600)),
-              const SizedBox(height: 6),
-              TextField(
-                controller: _nameCtrl,
-                textDirection: S.textDir,
-                style: GoogleFonts.cairo(fontSize: 14, fontWeight: FontWeight.w700),
-                decoration: InputDecoration(
-                  hintText: S.optionalAutoName,
-                  hintStyle: GoogleFonts.cairo(fontSize: 13, color: Colors.black38),
-                  suffixText: '.pdf',
-                  suffixStyle: GoogleFonts.cairo(color: Colors.black45, fontSize: 13),
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                  filled: true,
-                  fillColor: Colors.white.withValues(alpha: 0.65),
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(14),
-                    borderSide: BorderSide.none,
-                  ),
-                ),
-              ),
-              const SizedBox(height: 14),
-              Text(S.saveIn,
-                  style: GoogleFonts.cairo(
-                      fontSize: 13,
-                      color: Colors.black54,
-                      fontWeight: FontWeight.w600)),
-              const SizedBox(height: 6),
-              _folderPickerRow(
-                  folderDisplayName, folderEmoji, const Color(0xFF5C35CC)),
-              const SizedBox(height: 14),
-              ElevatedButton.icon(
-                onPressed:
-                    _files.length >= 2 && _targetFolder != null
-                        ? _merge
-                        : null,
-                icon: const Icon(Icons.merge_rounded,
-                    color: Colors.white),
-                label: Text(
-                    _files.length >= 2
-                        ? S.mergePdfCount(_files.length)
-                        : S.atLeast2,
-                    style: GoogleFonts.cairo(
-                        fontWeight: FontWeight.w800,
-                        color: Colors.white)),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: _files.length >= 2 && _targetFolder != null
-                      ? const Color(0xFF5C35CC)
-                      : Colors.grey,
-                  padding: const EdgeInsets.symmetric(vertical: 16),
-                  shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(16)),
-                ),
-              ),
-              const SizedBox(height: 8),
-            ],
+            ]),
           ),
         ),
       ),
@@ -261,9 +424,85 @@ class _MergeSheetState extends State<_MergeSheet>
     ]);
   }
 
-  Widget _folderPickerRow(
-      String? name, String? emoji, Color accent) {
-    final hasFolder = name != null;
+  Widget _buildFileCard(int i) {
+    final name = StorageService.basename(_files[i].path);
+    return Container(
+      margin: const EdgeInsets.only(bottom: 8),
+      padding:
+          const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.65),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+            color: _accent.withValues(alpha: 0.2), width: 1),
+      ),
+      child: Row(children: [
+        // Order badge
+        Container(
+          width: 28, height: 28,
+          decoration: const BoxDecoration(
+              color: _accent, shape: BoxShape.circle),
+          child: Center(
+            child: Text('${i + 1}',
+                style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w800)),
+          ),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Text(name,
+              style: GoogleFonts.cairo(
+                  fontSize: 13, fontWeight: FontWeight.w700),
+              overflow: TextOverflow.ellipsis),
+        ),
+        const SizedBox(width: 6),
+        if (_files.length > 1) ...[
+          GestureDetector(
+            onTap: i > 0 ? () => _moveUp(i) : null,
+            child: Icon(Icons.arrow_upward_rounded,
+                size: 20,
+                color: i > 0 ? _accent : Colors.black26),
+          ),
+          const SizedBox(width: 2),
+          GestureDetector(
+            onTap: i < _files.length - 1 ? () => _moveDown(i) : null,
+            child: Icon(Icons.arrow_downward_rounded,
+                size: 20,
+                color: i < _files.length - 1
+                    ? _accent
+                    : Colors.black26),
+          ),
+          const SizedBox(width: 6),
+        ],
+        GestureDetector(
+          onTap: () => _removeFile(i),
+          child: Container(
+            width: 26, height: 26,
+            decoration: BoxDecoration(
+                color: Colors.red.withValues(alpha: 0.15),
+                shape: BoxShape.circle),
+            child: const Icon(Icons.close_rounded,
+                color: Colors.red, size: 14),
+          ),
+        ),
+      ]),
+    );
+  }
+
+  Widget _buildFolderRow() {
+    final folderName = _targetFolder != null
+        ? StorageService.basename(_targetFolder!.path)
+        : null;
+    final displayName = folderName != null
+        ? S.folderDisplayName(folderName)
+        : null;
+    final emoji = folderName != null
+        ? (StorageService.folderEmojis[folderName] ?? '📁')
+        : null;
+    final hasFolder = folderName != null;
+
     return GestureDetector(
       onTap: _loadingFolders ? null : _pickFolder,
       child: Container(
@@ -276,7 +515,7 @@ class _MergeSheetState extends State<_MergeSheet>
           borderRadius: BorderRadius.circular(14),
           border: Border.all(
               color: hasFolder
-                  ? accent.withValues(alpha: 0.5)
+                  ? _accent.withValues(alpha: 0.5)
                   : Colors.orange,
               width: 1.5),
         ),
@@ -288,23 +527,213 @@ class _MergeSheetState extends State<_MergeSheet>
                     child: CircularProgressIndicator(strokeWidth: 2)))
             : Row(children: [
                 Icon(Icons.keyboard_arrow_down_rounded,
-                    color: hasFolder ? accent : Colors.orange,
+                    color: hasFolder ? _accent : Colors.orange,
                     size: 22),
                 const SizedBox(width: 8),
                 Expanded(
-                  child: Text(
-                    name ?? S.chooseFolderRequired,
-                    style: GoogleFonts.cairo(
-                        fontWeight: FontWeight.w700,
-                        fontSize: 15,
-                        color: hasFolder
-                            ? Colors.black87
-                            : Colors.orange.shade800),
-                  ),
+                  child: Text(displayName ?? S.chooseFolderRequired,
+                      style: GoogleFonts.cairo(
+                          fontWeight: FontWeight.w700,
+                          fontSize: 15,
+                          color: hasFolder
+                              ? Colors.black87
+                              : Colors.orange.shade800)),
                 ),
                 if (emoji != null)
-                  Text(emoji, style: const TextStyle(fontSize: 18)),
+                  Text(emoji,
+                      style: const TextStyle(fontSize: 18)),
               ]),
+      ),
+    );
+  }
+}
+
+// ─── App PDF picker dialog ────────────────────────────────────────────────────
+
+class _AppPdfPickerDialog extends StatefulWidget {
+  final List<Directory> folders;
+  final Set<String> alreadyAdded;
+  const _AppPdfPickerDialog(
+      {required this.folders, required this.alreadyAdded});
+  @override
+  State<_AppPdfPickerDialog> createState() => _AppPdfPickerDialogState();
+}
+
+class _AppPdfPickerDialogState extends State<_AppPdfPickerDialog> {
+  final Map<String, List<File>> _folderFiles = {};
+  final Set<String> _selected = {};
+  bool _loading = true;
+
+  static const _accent = Color(0xFF5C35CC);
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    for (final dir in widget.folders) {
+      final files = await StorageService.getFilesInDir(dir.path);
+      final pdfs = files
+          .where((f) => f.path.toLowerCase().endsWith('.pdf'))
+          .toList();
+      if (pdfs.isNotEmpty) _folderFiles[dir.path] = pdfs;
+    }
+    if (mounted) setState(() => _loading = false);
+  }
+
+  void _toggle(File file) {
+    if (widget.alreadyAdded.contains(file.path)) return;
+    setState(() {
+      if (_selected.contains(file.path)) {
+        _selected.remove(file.path);
+      } else {
+        _selected.add(file.path);
+      }
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Directionality(
+      textDirection: S.textDir,
+      child: AlertDialog(
+        shape:
+            RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        backgroundColor: const Color(0xFFF5C88A),
+        title: Row(
+          mainAxisAlignment: MainAxisAlignment.end,
+          children: [
+            Text('ملفات التطبيق',
+                style: GoogleFonts.cairo(
+                    fontWeight: FontWeight.w800, fontSize: 18)),
+            const SizedBox(width: 8),
+            const Icon(Icons.folder_open_rounded, color: _accent),
+          ],
+        ),
+        contentPadding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+        content: SizedBox(
+          width: double.maxFinite,
+          height: 400,
+          child: _loading
+              ? const Center(child: CircularProgressIndicator(color: _accent))
+              : _folderFiles.isEmpty
+                  ? Center(
+                      child: Text('لا توجد ملفات PDF في التطبيق',
+                          style: GoogleFonts.cairo(color: Colors.black54)))
+                  : ListView(
+                      children: _folderFiles.entries.map((entry) {
+                        final dirName =
+                            StorageService.basename(entry.key);
+                        final emoji =
+                            StorageService.folderEmojis[dirName] ?? '📁';
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Padding(
+                              padding:
+                                  const EdgeInsets.symmetric(vertical: 6),
+                              child: Row(children: [
+                                Text(emoji,
+                                    style: const TextStyle(fontSize: 16)),
+                                const SizedBox(width: 6),
+                                Text(S.folderDisplayName(dirName),
+                                    style: GoogleFonts.cairo(
+                                        fontWeight: FontWeight.w800,
+                                        fontSize: 14,
+                                        color: _accent)),
+                              ]),
+                            ),
+                            ...entry.value.map((file) {
+                              final name =
+                                  StorageService.basename(file.path);
+                              final alreadyIn = widget.alreadyAdded
+                                  .contains(file.path);
+                              final checked = _selected.contains(file.path);
+                              return GestureDetector(
+                                onTap: () => _toggle(file),
+                                child: Container(
+                                  margin:
+                                      const EdgeInsets.only(bottom: 6),
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 12, vertical: 10),
+                                  decoration: BoxDecoration(
+                                    color: alreadyIn
+                                        ? Colors.black.withValues(alpha: 0.05)
+                                        : checked
+                                            ? _accent.withValues(alpha: 0.12)
+                                            : Colors.white
+                                                .withValues(alpha: 0.55),
+                                    borderRadius:
+                                        BorderRadius.circular(12),
+                                    border: Border.all(
+                                        color: checked && !alreadyIn
+                                            ? _accent
+                                            : Colors.transparent,
+                                        width: 1.5),
+                                  ),
+                                  child: Row(children: [
+                                    Icon(
+                                      alreadyIn
+                                          ? Icons.check_circle_rounded
+                                          : checked
+                                              ? Icons.check_circle_rounded
+                                              : Icons
+                                                  .radio_button_unchecked_rounded,
+                                      color: alreadyIn
+                                          ? Colors.grey
+                                          : checked
+                                              ? _accent
+                                              : Colors.black38,
+                                      size: 20,
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Expanded(
+                                      child: Text(name,
+                                          style: GoogleFonts.cairo(
+                                              fontSize: 13,
+                                              fontWeight: FontWeight.w600,
+                                              color: alreadyIn
+                                                  ? Colors.black38
+                                                  : Colors.black87),
+                                          overflow: TextOverflow.ellipsis),
+                                    ),
+                                    const Text('📄',
+                                        style: TextStyle(fontSize: 15)),
+                                  ]),
+                                ),
+                              );
+                            }),
+                            const Divider(height: 16, color: Colors.black12),
+                          ],
+                        );
+                      }).toList(),
+                    ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: Text(S.cancel,
+                style: GoogleFonts.cairo(color: Colors.black54)),
+          ),
+          ElevatedButton(
+            onPressed: _selected.isEmpty
+                ? null
+                : () => Navigator.pop(
+                    context, _selected.map((p) => File(p)).toList()),
+            style: ElevatedButton.styleFrom(
+                backgroundColor: _accent,
+                disabledBackgroundColor: Colors.grey.shade300),
+            child: Text(
+              _selected.isEmpty
+                  ? 'اختر'
+                  : 'إضافة (${_selected.length})',
+              style: GoogleFonts.cairo(
+                  fontWeight: FontWeight.w700, color: Colors.white),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -1184,72 +1613,3 @@ Widget _buildProgressOverlay([String? msg]) {
   );
 }
 
-Widget _sheetTitle(String title, IconData icon, Color color) {
-  return Row(
-    mainAxisAlignment: MainAxisAlignment.end,
-    children: [
-      Text(title,
-          style: GoogleFonts.cairo(
-              fontSize: 20,
-              fontWeight: FontWeight.w800,
-              color: color)),
-      const SizedBox(width: 10),
-      Container(
-        width: 40,
-        height: 40,
-        decoration: BoxDecoration(
-            color: color,
-            borderRadius: BorderRadius.circular(12)),
-        child: Icon(icon, color: Colors.white, size: 22),
-      ),
-    ],
-  );
-}
-
-Widget _emptyHint(String hint) {
-  return Container(
-    padding: const EdgeInsets.symmetric(vertical: 16),
-    decoration: BoxDecoration(
-      color: Colors.white.withValues(alpha: 0.4),
-      borderRadius: BorderRadius.circular(14),
-      border: Border.all(color: Colors.black26, width: 1),
-    ),
-    child: Center(
-      child: Text(hint,
-          style: GoogleFonts.cairo(color: Colors.black45, fontSize: 14)),
-    ),
-  );
-}
-
-Widget _fileChipRemovable(String name, VoidCallback onRemove) {
-  return Container(
-    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-    decoration: BoxDecoration(
-      color: Colors.white.withValues(alpha: 0.6),
-      borderRadius: BorderRadius.circular(12),
-    ),
-    child: Row(children: [
-      GestureDetector(
-        onTap: onRemove,
-        child: Container(
-          width: 26,
-          height: 26,
-          decoration: BoxDecoration(
-            color: Colors.red.withValues(alpha: 0.15),
-            shape: BoxShape.circle,
-          ),
-          child: const Icon(Icons.close_rounded, color: Colors.red, size: 14),
-        ),
-      ),
-      const SizedBox(width: 10),
-      Expanded(
-        child: Text(name,
-            style: GoogleFonts.cairo(
-                fontSize: 13, fontWeight: FontWeight.w700),
-            overflow: TextOverflow.ellipsis),
-      ),
-      const SizedBox(width: 8),
-      const Text('📄', style: TextStyle(fontSize: 20)),
-    ]),
-  );
-}

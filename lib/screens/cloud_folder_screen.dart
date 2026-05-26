@@ -348,43 +348,7 @@ List<File> _files   = [];
     }
   }
 
-  Future<void> _deleteFile(File file) async {
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (_) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: Text(S.isAr ? 'حذف الملف' : 'Delete File',
-            style: GoogleFonts.cairo(fontWeight: FontWeight.w700)),
-        content: Text(
-            S.isAr ? 'هل تريد حذف "${p.basename(file.path)}"؟' : 'Delete "${p.basename(file.path)}"?',
-            style: GoogleFonts.cairo()),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(context, false),
-              child: Text(S.cancel, style: GoogleFonts.cairo())),
-          FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: Colors.red),
-            onPressed: () => Navigator.pop(context, true),
-            child: Text(S.delete, style: GoogleFonts.cairo()),
-          ),
-        ],
-      ),
-    );
-    if (ok != true) return;
-    final name = p.basename(file.path);
-    await file.delete();
-    setState(() {
-      _files.remove(file);
-      _status.remove(file.path);
-    });
-    if (widget.type == CloudFolderType.mega && _authOk) {
-      final deleted = await MegaService.instance.deleteFileByName(name);
-      if (mounted) {
-        _snack(deleted
-            ? (S.isAr ? 'تم الحذف من MEGA' : 'Deleted from MEGA')
-            : (S.isAr ? 'تعذّر الحذف من MEGA' : 'Could not delete from MEGA'));
-      }
-    }
-  }
+  // File deletion is handled inline where needed; removed unused helper.
 
   // ── Selection mode ───────────────────────────────────────────────────────
 

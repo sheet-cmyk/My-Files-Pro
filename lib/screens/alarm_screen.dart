@@ -325,36 +325,54 @@ class _AlarmScreenState extends State<AlarmScreen> with LocaleAware<AlarmScreen>
               ),
             const SizedBox(width: 12),
 
-            // Info
+            // ── FIX 1: Expanded يمنع الطفحان ──────────────────────────────
             Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(alarm.label,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    alarm.label,
+                    overflow: TextOverflow.ellipsis,
+                    maxLines: 1,
                     style: GoogleFonts.cairo(
                         fontSize: 15, fontWeight: FontWeight.w700,
-                        color: alarm.isActive ? Colors.black87 : Colors.grey)),
-                const SizedBox(height: 2),
-                Row(children: [
-                  Icon(Icons.schedule_rounded, size: 13,
-                      color: alarm.isActive ? const Color(0xFFE8904A) : Colors.grey),
-                  const SizedBox(width: 4),
-                  Text(_fmtTime(alarm.hour, alarm.minute, _use24h),
-                      style: GoogleFonts.cairo(
-                          fontSize: 20, fontWeight: FontWeight.w900,
-                          color: alarm.isActive ? const Color(0xFFE8904A) : Colors.grey)),
-                  const SizedBox(width: 8),
-                  if (alarm.reminderMins > 0)
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                      decoration: BoxDecoration(
-                        color: Colors.blue.withValues(alpha: 0.1),
-                        borderRadius: BorderRadius.circular(8),
-                        border: Border.all(color: Colors.blue.withValues(alpha: 0.3)),
+                        color: alarm.isActive ? Colors.black87 : Colors.grey),
+                  ),
+                  const SizedBox(height: 2),
+                  Row(children: [
+                    Icon(Icons.schedule_rounded, size: 13,
+                        color: alarm.isActive ? const Color(0xFFE8904A) : Colors.grey),
+                    const SizedBox(width: 4),
+                    Flexible(
+                      child: Text(
+                        _fmtTime(alarm.hour, alarm.minute, _use24h),
+                        overflow: TextOverflow.ellipsis,
+                        maxLines: 1,
+                        style: GoogleFonts.cairo(
+                            fontSize: 20, fontWeight: FontWeight.w900,
+                            color: alarm.isActive ? const Color(0xFFE8904A) : Colors.grey),
                       ),
-                      child: Text(alarm.reminderLabel,
-                          style: GoogleFonts.cairo(fontSize: 10, color: Colors.blue.shade700)),
                     ),
-                ]),
-              ]),
+                    const SizedBox(width: 8),
+                    if (alarm.reminderMins > 0)
+                      Flexible(
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                          decoration: BoxDecoration(
+                            color: Colors.blue.withValues(alpha: 0.1),
+                            borderRadius: BorderRadius.circular(8),
+                            border: Border.all(color: Colors.blue.withValues(alpha: 0.3)),
+                          ),
+                          child: Text(
+                            alarm.reminderLabel,
+                            overflow: TextOverflow.ellipsis,
+                            style: GoogleFonts.cairo(fontSize: 10, color: Colors.blue.shade700),
+                          ),
+                        ),
+                      ),
+                  ]),
+                ],
+              ),
             ),
 
             // Delete
@@ -402,17 +420,21 @@ class _AlarmEditorState extends State<_AlarmEditor>
   late int    _reminderMins;
   String?     _imagePath;
   late String _ringtonePath;
+  // ── FIX 2: حالة 12h/24h داخل الـ editor ──────────────────────────────────
+  late bool   _use24h;
 
   final AudioPlayer _player = AudioPlayer();
   String? _playingTone;
 
   List<(String, String, IconData)> get _builtinTones => [
-    ('default',  S.deviceTone,  Icons.phone_android_rounded),
-    ('asset:a1', S.toneName(1), Icons.music_note_rounded),
-    ('asset:a2', S.toneName(2), Icons.music_note_rounded),
-    ('asset:a3', S.toneName(3), Icons.music_note_rounded),
-    ('asset:a4', S.toneName(4), Icons.music_note_rounded),
-    ('asset:a5', S.toneName(5), Icons.music_note_rounded),
+    ('default',                              S.deviceTone,   Icons.phone_android_rounded),
+    ('asset:iphone',                         'آيفون',        Icons.music_note_rounded),
+    ('asset:nokia3310',                      'نوكيا 3310',   Icons.music_note_rounded),
+    ('asset:samsung_galaxy_s22',             'سامسونج S22',  Icons.music_note_rounded),
+    ('asset:Classic Ringtone (6)',           'كلاسيك',       Icons.music_note_rounded),
+    ('asset:chardonneret 2',                 'طبيعة',        Icons.music_note_rounded),
+    ('asset:a very sweet ringtone for mobile', 'عذب',        Icons.music_note_rounded),
+    ('asset:Riaswgtone (4)',                 'رنة خاصة',     Icons.music_note_rounded),
   ];
 
   @override
@@ -425,6 +447,7 @@ class _AlarmEditorState extends State<_AlarmEditor>
     _reminderMins = e?.reminderMins ?? 0;
     _imagePath    = e?.imagePath ?? widget.initialImagePath;
     _ringtonePath = e?.ringtonePath ?? 'default';
+    _use24h       = widget.use24h; // ← ابدأ بقيمة الـ parent ثم اتركها تتغير
   }
 
   @override
@@ -443,7 +466,6 @@ class _AlarmEditorState extends State<_AlarmEditor>
     setState(() => _playingTone = path);
     try {
       if (path == 'default') {
-        // Can't preview system default in-app
         setState(() => _playingTone = null);
         return;
       }
@@ -481,7 +503,7 @@ class _AlarmEditorState extends State<_AlarmEditor>
         textDirection: S.textDir,
         child: MediaQuery(
           data: MediaQuery.of(ctx).copyWith(
-            alwaysUse24HourFormat: widget.use24h,
+            alwaysUse24HourFormat: _use24h, // ← استخدم الحالة المحلية
           ),
           child: child!,
         ),
@@ -489,7 +511,6 @@ class _AlarmEditorState extends State<_AlarmEditor>
     );
     if (t != null) setState(() { _hour = t.hour; _minute = t.minute; });
   }
-
 
   void _save() {
     final label = _labelCtrl.text.trim();
@@ -516,7 +537,7 @@ class _AlarmEditorState extends State<_AlarmEditor>
 
   @override
   Widget build(BuildContext context) {
-    final timeStr = _fmtTime(_hour, _minute, widget.use24h);
+    final timeStr = _fmtTime(_hour, _minute, _use24h); // ← استخدم الحالة المحلية
 
     return Directionality(
       textDirection: S.textDir,
@@ -561,7 +582,55 @@ class _AlarmEditorState extends State<_AlarmEditor>
                 ]),
               ),
             ),
-            const SizedBox(height: 16),
+
+            // ── FIX 2: زر 12h/24h تحت الساعة مباشرة ────────────────────────
+            const SizedBox(height: 10),
+            Align(
+              alignment: S.textDir == TextDirection.rtl
+                  ? Alignment.centerRight
+                  : Alignment.centerLeft,
+              child: GestureDetector(
+                onTap: () => setState(() => _use24h = !_use24h),
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 200),
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+                  decoration: BoxDecoration(
+                    color: _use24h
+                        ? const Color(0xFFE8904A).withValues(alpha: 0.12)
+                        : Colors.grey.shade100,
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(
+                      color: _use24h
+                          ? const Color(0xFFE8904A)
+                          : Colors.grey.shade300,
+                    ),
+                  ),
+                  child: Row(mainAxisSize: MainAxisSize.min, children: [
+                    Icon(Icons.access_time_rounded,
+                        size: 14,
+                        color: _use24h ? const Color(0xFFE8904A) : Colors.black45),
+                    const SizedBox(width: 6),
+                    AnimatedSwitcher(
+                      duration: const Duration(milliseconds: 200),
+                      transitionBuilder: (child, anim) => FadeTransition(
+                        opacity: anim, child: child),
+                      child: Text(
+                        _use24h ? '24h' : '12h',
+                        key: ValueKey(_use24h),
+                        style: GoogleFonts.cairo(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          color: _use24h
+                              ? const Color(0xFFE8904A)
+                              : Colors.black45,
+                        ),
+                      ),
+                    ),
+                  ]),
+                ),
+              ),
+            ),
+            const SizedBox(height: 14),
 
             // Label
             TextField(
@@ -708,7 +777,7 @@ class _AlarmEditorState extends State<_AlarmEditor>
                 scrollDirection: Axis.horizontal,
                 padding: EdgeInsets.zero,
                 children: [
-                  // صور tile — shows only images from inside the app
+                  // صور tile
                   GestureDetector(
                     onTap: () async {
                       final picked = await showModalBottomSheet<String>(
@@ -861,7 +930,6 @@ class _AlarmEditorState extends State<_AlarmEditor>
 }
 
 // ── All App Images Picker ─────────────────────────────────────────────────────
-// Shows every image saved across ALL app categories — mirrors AppFilesScreen logic.
 
 class _AllAppImagesPicker extends StatefulWidget {
   const _AllAppImagesPicker();
@@ -874,7 +942,7 @@ class _AllAppImagesPickerState extends State<_AllAppImagesPicker>
     with LocaleAware<_AllAppImagesPicker> {
   List<File> _images = [];
   bool _loading = true;
-  String? _filterKey; // null = all categories
+  String? _filterKey;
 
   @override
   void initState() {
@@ -917,8 +985,6 @@ class _AllAppImagesPickerState extends State<_AllAppImagesPicker>
         Text(S.appImages,
             style: GoogleFonts.cairo(fontSize: 18, fontWeight: FontWeight.w800)),
         const SizedBox(height: 10),
-
-        // Category filter chips
         SizedBox(
           height: 36,
           child: ListView(
@@ -933,7 +999,6 @@ class _AllAppImagesPickerState extends State<_AllAppImagesPicker>
           ),
         ),
         const SizedBox(height: 8),
-
         if (_loading)
           const Expanded(child: Center(
               child: CircularProgressIndicator(color: Color(0xFFE8904A))))
@@ -1033,7 +1098,6 @@ class _AllAppImagesPickerState extends State<_AllAppImagesPicker>
 }
 
 // ── All App Docs Picker ───────────────────────────────────────────────────────
-// Shows every non-image file (PDFs, docs, etc.) saved across ALL app categories.
 
 class _AllAppDocsPicker extends StatefulWidget {
   const _AllAppDocsPicker();
@@ -1163,7 +1227,6 @@ class _AllAppDocsPickerState extends State<_AllAppDocsPicker>
 }
 
 // ── App Category Image Picker ─────────────────────────────────────────────────
-// Opens directly into a specific category and shows images + PDFs.
 
 class _AppCategoryImagePicker extends StatefulWidget {
   final String categoryKey;
@@ -1232,7 +1295,6 @@ class _AppCategoryImagePickerState extends State<_AppCategoryImagePicker>
               borderRadius: BorderRadius.circular(2)),
         ),
         const SizedBox(height: 10),
-        // Header with category colour accent
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16),
           child: Row(children: [
@@ -1334,10 +1396,10 @@ class _AppCategoryImagePickerState extends State<_AppCategoryImagePicker>
   }
 }
 
-// ── Circular Arc Painter (used on home card) ──────────────────────────────────
+// ── Circular Arc Painter ──────────────────────────────────────────────────────
 
 class AlarmArcPainter extends CustomPainter {
-  final double progress; // 0.0 → 1.0
+  final double progress;
   final Color  color;
 
   const AlarmArcPainter({required this.progress, required this.color});

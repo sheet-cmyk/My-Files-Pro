@@ -9,6 +9,8 @@ build/
 
 # Android
 android/app/mypromax-release.keystore
+*.keystore
+android/key.properties
 android/.gradle/
 android/.kotlin/
 android/captures/

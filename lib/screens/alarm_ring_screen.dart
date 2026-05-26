@@ -6,6 +6,16 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:syncfusion_flutter_pdfviewer/pdfviewer.dart';
 import '../services/alarm_service.dart';
 
+// Closes the alarm screen regardless of whether it is the root route or pushed.
+void _dismissAlarmScreen(BuildContext context) {
+  final nav = Navigator.of(context);
+  if (nav.canPop()) {
+    nav.pop();
+  } else {
+    SystemNavigator.pop(); // root route (cold alarm launch) — exit to home
+  }
+}
+
 class AlarmRingScreen extends StatefulWidget {
   final AlarmModel alarm;
   const AlarmRingScreen({super.key, required this.alarm});
@@ -51,7 +61,7 @@ class _AlarmRingScreenState extends State<AlarmRingScreen>
       await _player.setReleaseMode(ReleaseMode.loop);
       final path = widget.alarm.ringtonePath;
       if (path == 'default') {
-        await _player.play(AssetSource('audio/a1.mp3'));
+        await _player.play(AssetSource('audio/iphone.mp3'));
       } else if (path.startsWith('asset:')) {
         final name = path.replaceFirst('asset:', '');
         await _player.play(AssetSource('audio/$name.mp3'));
@@ -76,7 +86,7 @@ class _AlarmRingScreenState extends State<AlarmRingScreen>
     if (_stopping) return;
     setState(() => _stopping = true);
     await _player.stop();
-    if (mounted) Navigator.of(context).pop();
+    if (mounted) _dismissAlarmScreen(context);
   }
 
   Future<void> _showSnoozePicker() async {
@@ -96,7 +106,7 @@ class _AlarmRingScreenState extends State<AlarmRingScreen>
 
     await _player.stop();
     await AlarmService.snooze(widget.alarm.id, minutes: mins);
-    if (mounted) Navigator.of(context).pop();
+    if (mounted) _dismissAlarmScreen(context);
   }
 
   // ── Build ─────────────────────────────────────────────────────────────────
